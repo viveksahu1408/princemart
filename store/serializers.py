@@ -32,8 +32,8 @@ class ProductVariantSerializer(serializers.ModelSerializer):
 # 3. Main Product Serializer
 class ProductSerializer(serializers.ModelSerializer):
     category = CategorySerializer(read_only=True)
-    variants = ProductVariantSerializer(many=True, read_only=True) 
-    
+    variants = serializers.SerializerMethodField()
+
     market_price = serializers.SerializerMethodField()
     selling_price = serializers.SerializerMethodField()
     stock_quantity = serializers.SerializerMethodField()
@@ -42,30 +42,38 @@ class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = [
-            'id', 'name', 'image', 'description', 
-            'unit', 'market_price', 'selling_price', 
+            'id', 'name', 'image', 'description',
+            'unit', 'market_price', 'selling_price',
             'stock_quantity', 'category', 'variants', 'discount_percentage'
         ]
 
-    # 🔥 1. Product ID ke base par seedhe ProductVariant table se filter karo
+    def _get_primary_variant(self, obj):
+        return ProductVariant.objects.filter(product=obj, is_active=True).order_by('id').first()
+
+    def get_variants(self, obj):
+        v = self._get_primary_variant(obj)
+        if not v:
+            return []
+        return ProductVariantSerializer([v], many=True, context=self.context).data
+
     def get_market_price(self, obj):
-        # Seedhe ProductVariant model se query karo bina kisi _set jhanjhat ke
-        active_variants = ProductVariant.objects.filter(product=obj, is_active=True)
-        lowest_variant = active_variants.order_by('selling_price').first()
-        return float(lowest_variant.market_price) if lowest_variant else 0.0
+        v = self._get_primary_variant(obj)
+        if v and v.market_price is not None:
+            return float(v.market_price)
+        return float(obj.selling_price or 0.0)
 
-    # 🔥 2. Sabse saste variant ka Selling Price
     def get_selling_price(self, obj):
-        active_variants = ProductVariant.objects.filter(product=obj, is_active=True)
-        lowest_variant = active_variants.order_by('selling_price').first()
-        return float(lowest_variant.selling_price) if lowest_variant else 0.0
+        v = self._get_primary_variant(obj)
+        if v and v.selling_price is not None:
+            return float(v.selling_price)
+        return float(obj.selling_price or 0.0)
 
-    # 🔥 3. Saare active variants ka total stock
     def get_stock_quantity(self, obj):
-        active_variants = ProductVariant.objects.filter(product=obj, is_active=True)
-        return sum(variant.stock_quantity for variant in active_variants)
+        v = self._get_primary_variant(obj)
+        if v:
+            return int(v.stock_quantity or 0)
+        return int(obj.stock_quantity or 0)
 
-    # 🔥 4. Saste variant ke hisaab se discount percentage
     def get_discount_percentage(self, obj):
         m_price = self.get_market_price(obj)
         s_price = self.get_selling_price(obj)

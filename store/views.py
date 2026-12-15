@@ -104,7 +104,7 @@ def admin_dashboard(request):
 
 
 def home(request):
-    products = Product.objects.all()
+    products = Product.objects.filter(is_active=True, show_on_online=True)
     categories = Category.objects.all()
 
     category_id = request.GET.get('category')
@@ -729,7 +729,8 @@ def api_category_list(request):
 
 @api_view(['GET'])
 def api_product_list(request):
-    products = Product.objects.all()
+    # products = Product.objects.all()
+    products = Product.objects.filter(is_active=True, show_on_online=True)
     
     category_id = request.GET.get('category')
     search_query = request.GET.get('search')
@@ -1021,10 +1022,14 @@ def api_product_search(request):
     
     if query:
         products = Product.objects.filter(
-            Q(name__icontains=query) | 
+        Q(is_active=True) &
+        Q(show_on_online=True) &
+        (
+            Q(name__icontains=query) |
             Q(description__icontains=query) |
             Q(category__name__icontains=query)
-        ).distinct()
+        )
+    ).distinct()
     else:
         products = Product.objects.none()
         
@@ -1194,14 +1199,19 @@ def api_suggested_products(request, product_id):
 
     # 1. Pehle Same Category Ke Baki Products Fetch Karo
     related_products = Product.objects.filter(
+        is_active=True,
+        show_on_online=True,
         category=current_product.category
+        
     ).exclude(id=current_product.id)[:6]
 
     # 2. Agar Category me extra products na hon to Random Products fetch karo
     if not related_products.exists():
-        related_products = Product.objects.exclude(
-            id=current_product.id
-        ).order_by('?')[:6]
+        related_products = Product.objects.filter(
+            is_active=True,
+            show_on_online=True
+            
+        ).exclude(id=current_product.id).order_by('?')[:6]
 
     serializer = ProductSerializer(
         related_products, 

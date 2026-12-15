@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>बिक्री, मुनाफा और स्टॉक रिपोर्ट - POS</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #f3f4f6; color: #111827; padding-bottom: 82px; }
+    .topbar { background: #2c3e9e; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 20; }
+    .topbar h1 { font-size: 18px; font-weight: 700; }
+    .logout-link { color: #fff; font-size: 12px; text-decoration: none; border: 1px solid rgba(255,255,255,0.4); padding: 4px 8px; border-radius: 6px; }
+    .container { max-width: 960px; margin: 0 auto; padding: 12px; }
+    .section-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .sec-btn { padding: 11px; border-radius: 10px; border: 1.5px solid #2c3e9e; background: #fff; color: #2c3e9e; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .sec-btn.active { background: #2c3e9e; color: #fff; }
+    .filter-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
+    .filter-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+    .pill { text-align: center; padding: 8px; border-radius: 9px; background: #fff; border: 1px solid #d1d5db; text-decoration: none; color: #111827; font-size: 13px; font-weight: 700; }
+    .pill.active { background: #2c3e9e; color: #fff; border-color: #2c3e9e; }
+    .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .sum-box { border-radius: 12px; padding: 14px; text-align: center; }
+    .sale-box { background: #e8f1ff; color: #1d4ed8; }
+    .profit-box { background: #e8f8ee; color: #15803d; }
+    .sum-val { font-size: 22px; font-weight: 800; margin-top: 4px; }
+    .card { background: #fff; border-radius: 12px; padding: 14px; border: 1px solid #e5e7eb; margin-bottom: 12px; }
+    .card-title { font-size: 16px; font-weight: 700; color: #1e3a8a; margin-bottom: 10px; }
+    .bill-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
+    .bill-row:last-child { border-bottom: none; }
+    .print-btn { text-decoration: none; background: #eff6ff; color: #1d4ed8; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+    .range-box { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-bottom: 10px; }
+    .input-sm { padding: 8px 10px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 13px; width: 100%; }
+    .btn-go { padding: 8px 14px; border: none; border-radius: 8px; background: #2c3e9e; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .btn-print-list { width: 100%; padding: 10px; border: none; border-radius: 10px; background: #ea580c; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: 10px; }
+    .stock-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; height: 58px; background: #fff; border-top: 1px solid #e5e7eb; display: grid; grid-template-columns: repeat(3, 1fr); z-index: 25; }
+    .nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; color: #4b5563; font-size: 12px; font-weight: 700; gap: 2px; }
+    .nav-btn.active { color: #1e3a8a; background: #eef2ff; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .topbar, .section-tabs, .filter-row-4, .range-box, .btn-print-list, .bottom-nav, #reportSection { display: none !important; }
+      #stockSection { display: block !important; }
+      .card { border: none; box-shadow: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>रिपोर्ट और स्टॉक सूची</h1>
+    <a href="{% url 'pos_logout_view' %}" class="logout-link">बाहर निकलें</a>
+  </div>
+
+  <div class="container">
+    <div class="section-tabs">
+      <button type="button" id="tabReportBtn" class="sec-btn {% if section != 'stock_list' %}active{% endif %}" onclick="switchSection('report')">📊 बिक्री और मुनाफा रिपोर्ट</button>
+      <button type="button" id="tabStockBtn" class="sec-btn {% if section == 'stock_list' %}active{% endif %}" onclick="switchSection('stock_list')">📦 स्टॉक सूची</button>
+    </div>
+
+    <!-- हिस्सा 1: बिक्री और मुनाफा रिपोर्ट -->
+    <div id="reportSection" style="{% if section == 'stock_list' %}display:none;{% endif %}">
+      <div class="filter-row">
+        <a href="?period=today&section=report" class="pill {% if period == 'today' %}active{% endif %}">आज</a>
+        <a href="?period=weekly&section=report" class="pill {% if period == 'weekly' %}active{% endif %}">7 दिन</a>
+        <a href="?period=monthly&section=report" class="pill {% if period == 'monthly' %}active{% endif %}">महीना</a>
+        <a href="?period=yearly&section=report" class="pill {% if period == 'yearly' %}active{% endif %}">साल</a>
+        <a href="?period=all&section=report" class="pill {% if period == 'all' %}active{% endif %}">सभी</a>
+      </div>
+
+      <div class="summary-grid">
+        <div class="sum-box sale-box">
+          <div style="font-size:13px; font-weight:700;">कुल बिक्री</div>
+          <div class="sum-val">₹{{ total_sale }}</div>
+        </div>
+        <div class="sum-box profit-box">
+          <div style="font-size:13px; font-weight:700;">शुद्ध मुनाफा</div>
+          <div class="sum-val">₹{{ total_profit }}</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">बने हुए बिल</div>
+        {% for bill in bills %}
+          <div class="bill-row">
+            <div>
+              <div style="font-weight:700;">{{ bill.bill_number }} • {{ bill.customer_name }} ({{ bill.get_price_tier_display }} • {{ bill.get_payment_mode_display }})</div>
+              <div style="font-size:12px; color:#6b7280;">
+                {{ bill.created_at|date:"d-m-Y H:i" }} • मुनाफा: <span style="color:#15803d; font-weight:700;">₹{{ bill.total_profit }}</span>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-weight:800; font-size:15px;">₹{{ bill.total_amount }}</div>
+              <a href="{% url 'pos_receipt_view' bill.id %}" class="print-btn">बिल देखें</a>
+            </div>
+          </div>
+        {% empty %}
+          <div style="color:#6b7280; font-size:14px;">इस समय का कोई बिल नहीं मिला।</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- हिस्सा 2: उपलब्ध स्टॉक सूची व फ़िल्टर -->
+    <div id="stockSection" style="{% if section != 'stock_list' %}display:none;{% endif %}">
+      <div class="card">
+        <div class="card-title">उपलब्ध स्टॉक सूची ({{ stock_variants|length }} आइटम)</div>
+
+        <div class="filter-row-4">
+          <a href="?section=stock_list&stock_filter=3" class="pill {% if stock_filter == '3' and not min_stock and not max_stock %}active{% endif %}">0 - 3</a>
+          <a href="?section=stock_list&stock_filter=5" class="pill {% if stock_filter == '5' and not min_stock and not max_stock %}active{% endif %}">0 - 5</a>
+          <a href="?section=stock_list&stock_filter=10" class="pill {% if stock_filter == '10' and not min_stock and not max_stock %}active{% endif %}">0 - 10</a>
+          <a href="?section=stock_list&stock_filter=all" class="pill {% if stock_filter == 'all' and not min_stock and not max_stock %}active{% endif %}">सभी</a>
+        </div>
+
+        <form method="get" class="range-box">
+          <input type="hidden" name="section" value="stock_list">
+          <input type="number" name="min_stock" value="{{ min_stock }}" class="input-sm" placeholder="कम से कम (जैसे 5)">
+          <input type="number" name="max_stock" value="{{ max_stock }}" class="input-sm" placeholder="अधिक से अधिक (जैसे 10)">
+          <button type="submit" class="btn-go">दिखाएं</button>
+        </form>
+
+        <button type="button" class="btn-print-list" onclick="window.print()">🖨 यह स्टॉक सूची प्रिंट करें</button>
+
+        {% for s in stock_variants %}
+          <div class="stock-row">
+            <span><b>{{ forloop.counter }}. {{ s.product.name }} ({{ s.weight_or_size|default:s.color|default:"Standard" }})</b></span>
+            <span style="font-weight:700; color:#1e3a8a;">{{ s.stock_quantity }} बचा</span>
+          </div>
+        {% empty %}
+          <div style="color:#6b7280; font-size:14px;">इस सीमा में कोई स्टॉक नहीं मिला।</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <a href="{% url 'pos_billing_view' %}" class="nav-btn"><span>🧾</span><span>बिलिंग</span></a>
+    <a href="{% url 'pos_stock_view' %}" class="nav-btn"><span>📦</span><span>स्टॉक</span></a>
+    <a href="{% url 'pos_reports_view' %}" class="nav-btn active"><span>📊</span><span>रिपोर्ट</span></a>
+  </div>
+
+  <script>
+    function switchSection(sec) {
+      const rep = document.getElementById('reportSection');
+      const stk = document.getElementById('stockSection');
+      const b1 = document.getElementById('tabReportBtn');
+      const b2 = document.getElementById('tabStockBtn');
+      if (sec === 'stock_list') {
+        rep.style.display = 'none';
+        stk.style.display = 'block';
+        b1.classList.remove('active');
+        b2.classList.add('active');
+      } else {
+        rep.style.display = 'block';
+        stk.style.display = 'none';
+        b1.classList.add('active');
+        b2.classList.remove('active');
+      }
+    }
+  </script>
+</body>
+</html>

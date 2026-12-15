@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>लॉगिन - दुकान बिलिंग और हिसाब</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #f3f4f6; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; }
+    .card { width: 100%; max-width: 380px; background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 4px 18px rgba(0,0,0,0.08); }
+    .title { font-size: 22px; font-weight: 700; color: #1e3a8a; margin-bottom: 6px; text-align: center; }
+    .sub { font-size: 14px; color: #4b5563; text-align: center; margin-bottom: 20px; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 14px; font-weight: 600; color: #374151; margin-bottom: 6px; }
+    input { width: 100%; padding: 12px; border: 1.5px solid #d1d5db; border-radius: 10px; font-size: 15px; }
+    input:focus { outline: none; border-color: #2563eb; }
+    button { width: 100%; padding: 13px; border: none; border-radius: 10px; background: #1e3a8a; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .msg { background: #fee2e2; color: #991b1b; padding: 10px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; text-align: center; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="title">दुकान बिलिंग और हिसाब</div>
+    <div class="sub">अपनी यूज़र आईडी और पासवर्ड डालें</div>
+
+    {% if messages %}
+      {% for message in messages %}
+        <div class="msg">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+      <div class="field">
+        <label>यूज़र आईडी</label>
+        <input type="text" name="username" placeholder="यूज़र आईडी लिखें" required autofocus>
+      </div>
+      <div class="field">
+        <label>पासवर्ड</label>
+        <input type="password" name="password" placeholder="पासवर्ड लिखें" required>
+      </div>
+      <button type="submit">लॉगिन करें</button>
+    </form>
+  </div>
+</body>
+</html>

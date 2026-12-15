@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>दुकान बिलिंग - POS</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #f3f4f6; color: #111827; padding-bottom: 165px; }
+    .topbar { background: #2c3e9e; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 20; }
+    .topbar h1 { font-size: 18px; font-weight: 700; }
+    .logout-link { color: #fff; font-size: 12px; text-decoration: none; border: 1px solid rgba(255,255,255,0.4); padding: 4px 8px; border-radius: 6px; }
+    .container { max-width: 900px; margin: 0 auto; padding: 12px; }
+    .alert-banner { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 10px; }
+    .tier-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .tier-btn { padding: 10px; border-radius: 10px; border: 1.5px solid #2c3e9e; background: #fff; color: #2c3e9e; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .tier-btn.active { background: #2c3e9e; color: #fff; }
+    .tier-btn.alevel.active { background: #15803d; border-color: #15803d; color: #fff; }
+    .search-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .search-box { flex: 1; padding: 11px 14px; border: 1.5px solid #d1d5db; border-radius: 10px; background: #fff; font-size: 15px; }
+    .cam-btn { width: 46px; height: 46px; border: none; border-radius: 10px; background: #2c3e9e; color: #fff; font-size: 20px; cursor: pointer; }
+    .results { background: #fff; border-radius: 10px; border: 1px solid #e5e7eb; margin-bottom: 10px; max-height: 220px; overflow-y: auto; display: none; }
+    .res-item { padding: 10px 12px; border-bottom: 1px solid #f3f4f6; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+    .res-item:hover { background: #eff6ff; }
+    .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .btn-outline-blue { padding: 10px; border: 1.5px solid #2c3e9e; color: #2c3e9e; background: #fff; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; text-align: center; text-decoration: none; }
+    .btn-outline-orange { padding: 10px; border: 1.5px solid #ea580c; color: #ea580c; background: #fff; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .cart-card { background: #fff; border-radius: 12px; padding: 12px; border: 1px solid #e5e7eb; margin-bottom: 10px; }
+    .cart-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f1f5f9; gap: 8px; }
+    .cart-row:last-child { border-bottom: none; }
+    .qty-ctrl { display: flex; align-items: center; gap: 6px; }
+    .qty-btn { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid; background: #fff; font-weight: 700; cursor: pointer; }
+    .plus { border-color: #16a34a; color: #16a34a; }
+    .minus { border-color: #dc2626; color: #dc2626; }
+    .edit-wt-btn { padding: 5px 9px; border-radius: 8px; border: 1px solid #2563eb; background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .del-btn { border: none; background: transparent; color: #dc2626; font-size: 16px; cursor: pointer; margin-left: 4px; }
+    .empty-msg { text-align: center; color: #6b7280; padding: 36px 10px; font-size: 15px; }
+    .checkout-bar { position: fixed; bottom: 58px; left: 0; right: 0; background: #f9fafb; border-top: 1px solid #e5e7eb; padding: 10px 12px; z-index: 15; }
+    .checkout-inner { max-width: 900px; margin: 0 auto; }
+    .cust-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .input-sm { padding: 9px 10px; border: 1.5px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 14px; width: 100%; }
+    .pay-row { display: flex; justify-content: space-between; align-items: center; }
+    .total-txt { font-size: 19px; font-weight: 800; color: #1e3a8a; }
+    .complete-btn { background: #2e7d32; color: #fff; border: none; border-radius: 10px; padding: 11px 16px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .complete-btn:disabled { background: #d1d5db; color: #6b7280; cursor: not-allowed; }
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; height: 58px; background: #fff; border-top: 1px solid #e5e7eb; display: grid; grid-template-columns: repeat(3, 1fr); z-index: 25; }
+    .nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; color: #4b5563; font-size: 12px; font-weight: 700; gap: 2px; }
+    .nav-btn.active { color: #1e3a8a; background: #eef2ff; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-box { width: 100%; max-width: 390px; background: #fff; border-radius: 14px; padding: 18px; }
+    .modal-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; color: #1e3a8a; }
+    .two-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .btn-cancel { padding: 9px 14px; border: none; border-radius: 8px; background: #e5e7eb; cursor: pointer; font-weight: 600; }
+    .btn-save { padding: 9px 16px; border: none; border-radius: 8px; background: #2c3e9e; color: #fff; font-weight: 700; cursor: pointer; }
+    video { width: 100%; border-radius: 10px; background: #000; max-height: 240px; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>दुकान बिलिंग</h1>
+    <a href="{% url 'pos_logout_view' %}" class="logout-link">बाहर निकलें ({{ request.user.username }})</a>
+  </div>
+
+  <div class="container">
+    {% if is_owner and low_stock_alerts %}
+      <div class="alert-banner">
+        <b>कम स्टॉक अलर्ट:</b>
+        {% for a in low_stock_alerts %}
+          {{ a.name }} ({{ a.stock_qty }} बचा, सीमा {{ a.alert_limit }}){% if not forloop.last %}, {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="tier-bar">
+      <button type="button" id="tierNormalBtn" class="tier-btn active" onclick="setPriceTier('normal')">सामान्य ग्राहक रेट</button>
+      <button type="button" id="tierALevelBtn" class="tier-btn alevel" onclick="setPriceTier('a_level')">A-Level ग्राहक रेट</button>
+    </div>
+
+    <div class="search-row">
+      <input type="text" id="scanInput" class="search-box" placeholder="शॉर्टकट कोड (1, 2), नाम लिखें या बारकोड स्कैन करें..." autofocus>
+      <button type="button" class="cam-btn" onclick="openCameraModal()" title="कैमरा से स्कैन करें">📷</button>
+    </div>
+
+    <div id="searchResults" class="results"></div>
+
+    <div class="action-row">
+      {% if is_owner %}
+        <a href="{% url 'pos_stock_view' %}" class="btn-outline-blue">+ नया स्टॉक जोड़ें</a>
+      {% else %}
+        <button type="button" class="btn-outline-blue" onclick="alert('स्टॉक केवल मालिक (Owner) जोड़ सकते हैं!')">🔒 + नया स्टॉक जोड़ें</button>
+      {% endif %}
+      <button type="button" class="btn-outline-orange" onclick="openExtraModal()">+ अतिरिक्त आइटम (₹)</button>
+    </div>
+
+    <div id="cartContainer" class="cart-card">
+      <div class="empty-msg">बिल खाली है। शॉर्टकट कोड, नाम या बारकोड से आइटम जोड़ें!</div>
+    </div>
+  </div>
+
+  <div class="checkout-bar">
+    <div class="checkout-inner">
+      <div class="cust-row">
+        <input type="text" id="custName" class="input-sm" placeholder="ग्राहक का नाम (वैकल्पिक)">
+        <select id="payMode" class="input-sm">
+          <option value="cash">नकद (Cash)</option>
+          <option value="online">ऑनलाइन / UPI</option>
+        </select>
+      </div>
+      <div class="pay-row">
+        <div class="total-txt">कुल राशि: ₹<span id="grandTotal">0.00</span></div>
+        <button type="button" id="completeBtn" class="complete-btn" onclick="completeBill()" disabled>✓ बिल पूरा करें</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <a href="{% url 'pos_billing_view' %}" class="nav-btn active"><span>🧾</span><span>बिलिंग</span></a>
+    {% if is_owner %}
+      <a href="{% url 'pos_stock_view' %}" class="nav-btn"><span>📦</span><span>स्टॉक</span></a>
+      <a href="{% url 'pos_reports_view' %}" class="nav-btn"><span>📊</span><span>रिपोर्ट</span></a>
+    {% else %}
+      <a href="#" class="nav-btn" onclick="alert('स्टॉक केवल मालिक (Owner) के लिए है!')"><span>🔒</span><span>स्टॉक</span></a>
+      <a href="#" class="nav-btn" onclick="alert('रिपोर्ट केवल मालिक (Owner) के लिए है!')"><span>🔒</span><span>रिपोर्ट</span></a>
+    {% endif %}
+  </div>
+
+  <!-- वज़न (ग्राम ↔ रुपये) एडिट पॉप-अप -->
+  <div id="weightModal" class="modal-bg">
+    <div class="modal-box">
+      <div class="modal-title" id="wtModalTitle">वज़न और कीमत बदलें</div>
+      <div id="wtRateInfo" style="font-size:13px; color:#15803d; font-weight:700;"></div>
+
+      <div class="two-boxes">
+        <div>
+          <label style="font-size:13px; font-weight:700; display:block; margin-bottom:4px;">ग्राम (g)</label>
+          <input type="number" step="1" id="wtGramBox" class="input-sm" oninput="syncRupeeFromGram()">
+        </div>
+        <div>
+          <label style="font-size:13px; font-weight:700; display:block; margin-bottom:4px;">रुपये (₹)</label>
+          <input type="number" step="0.01" id="wtRupeeBox" class="input-sm" oninput="syncGramFromRupee()">
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel" onclick="closeWeightModal()">रद्द करें</button>
+        <button type="button" class="btn-save" onclick="saveWeightEdit()">सेव करें</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- अतिरिक्त आइटम मोडल -->
+  <div id="extraModal" class="modal-bg">
+    <div class="modal-box">
+      <div class="modal-title">+ अतिरिक्त आइटम (₹)</div>
+      <input type="text" id="extraName" class="input-sm" placeholder="जैसे: 5 टॉफ़ी (वैकल्पिक)" style="margin-bottom:10px;">
+      <input type="number" step="0.01" id="extraPrice" class="input-sm" placeholder="कुल रुपये (₹) डालें">
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel" onclick="closeExtraModal()">रद्द करें</button>
+        <button type="button" class="btn-save" onclick="addExtraItem()">जोड़ें</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- कैमरा स्कैनर मोडल -->
+  <div id="cameraModal" class="modal-bg">
+    <div class="modal-box">
+      <div class="modal-title">कैमरा से बारकोड स्कैन करें</div>
+      <video id="camVideo" autoplay playsinline></video>
+      <div id="camStatus" style="font-size:12px; color:#4b5563; margin-top:8px;">कैमरा खुल रहा है...</div>
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel" onclick="closeCameraModal()">बंद करें</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const catalog = {{ catalog_json|safe }};
+    let currentTier = 'normal';
+    let cart = [];
+    let editingIdx = null;
+    let camStream = null;
+    let scanTimer = null;
+
+    const scanInput = document.getElementById('scanInput');
+    const resultsDiv = document.getElementById('searchResults');
+
+    function isWeightItem(unit, labelText = '') {
+      const u = (unit || '').toLowerCase();
+      const t = (labelText || '').toLowerCase();
+      return u === 'kg' || t.includes('kg') || t.includes('किलो');
+    }
+
+    function getPerKgRate(item) {
+      if (item.is_extra) return item.rate;
+      return currentTier === 'a_level' ? item.a_level_price : item.normal_price;
+    }
+
+    function setPriceTier(tier) {
+      currentTier = tier;
+      document.getElementById('tierNormalBtn').classList.toggle('active', tier === 'normal');
+      document.getElementById('tierALevelBtn').classList.toggle('active', tier === 'a_level');
+
+      cart.forEach(c => {
+        if (!c.is_extra) {
+          const perUnit = tier === 'a_level' ? c.a_level_price : c.normal_price;
+          c.rate = perUnit;
+          c.line_total = +(c.qty * perUnit).toFixed(2);
+        }
+      });
+      renderCart();
+    }
+
+    function findExactMatch(q) {
+      return (
+        catalog.find(i => (i.quick_code || '').toLowerCase() === q) ||
+        catalog.find(i => (i.barcode || '').toLowerCase() === q)
+      );
+    }
+
+    scanInput.addEventListener('input', () => {
+      const q = scanInput.value.trim().toLowerCase();
+      renderSearch(q);
+      clearTimeout(scanTimer);
+      scanTimer = setTimeout(() => {
+        if (!q) return;
+        const exact = findExactMatch(q);
+        if (exact) {
+          addCatalogItem(exact);
+          scanInput.value = '';
+          resultsDiv.style.display = 'none';
+        }
+      }, 150);
+    });
+
+    scanInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(scanTimer);
+        const q = scanInput.value.trim().toLowerCase();
+        if (!q) return;
+        const match =
+          findExactMatch(q) ||
+          catalog.find(i => i.name.toLowerCase().includes(q));
+        if (match) {
+          addCatalogItem(match);
+          scanInput.value = '';
+          resultsDiv.style.display = 'none';
+        } else {
+          alert('यह आइटम नहीं मिला: ' + q);
+        }
+      }
+    });
+
+    function renderSearch(q) {
+      if (!q) { resultsDiv.style.display = 'none'; return; }
+      const matches = catalog.filter(i =>
+        i.name.toLowerCase().includes(q) ||
+        (i.barcode || '').toLowerCase().includes(q) ||
+        (i.quick_code || '').toLowerCase().includes(q)
+      ).slice(0, 12);
+
+      if (!matches.length) { resultsDiv.style.display = 'none'; return; }
+      resultsDiv.innerHTML = matches.map(item => {
+        const rate = currentTier === 'a_level' ? item.a_level_price : item.normal_price;
+        const codeTag = item.quick_code ? ` • कोड: ${item.quick_code}` : '';
+        return `
+          <div class="res-item" onclick="selectFromSearch('${item.key}')">
+            <div>
+              <div style="font-weight:700;">${item.name}</div>
+              <div style="font-size:12px; color:#6b7280;">₹${rate}/${item.unit} • स्टॉक: ${item.stock_qty}${codeTag}</div>
+            </div>
+            <div style="font-weight:700; color:#2c3e9e;">+ जोड़ें</div>
+          </div>
+        `;
+      }).join('');
+      resultsDiv.style.display = 'block';
+    }
+
+    function selectFromSearch(key) {
+      const item = catalog.find(i => i.key === key);
+      if (item) {
+        addCatalogItem(item);
+        scanInput.value = '';
+        resultsDiv.style.display = 'none';
+        scanInput.focus();
+      }
+    }
+
+    function addCatalogItem(item) {
+      const rate = currentTier === 'a_level' ? item.a_level_price : item.normal_price;
+      const existing = cart.find(c => c.key === item.key);
+      if (existing) {
+        existing.qty = +(existing.qty + 1).toFixed(3);
+        existing.rate = rate;
+        existing.line_total = +(existing.qty * rate).toFixed(2);
+      } else {
+        cart.push({
+          key: item.key,
+          product_id: item.product_id,
+          variant_id: item.variant_id,
+          base_name: item.name,
+          name: item.name,
+          unit: item.unit,
+          is_weight: isWeightItem(item.unit, item.name),
+          normal_price: item.normal_price,
+          a_level_price: item.a_level_price,
+          qty: 1,
+          rate: rate,
+          line_total: +rate.toFixed(2),
+          is_extra: false
+        });
+      }
+      renderCart();
+    }
+
+    function openWeightModal(idx) {
+      editingIdx = idx;
+      const item = cart[idx];
+      if (!item) return;
+      const perKg = getPerKgRate(item);
+      const grams = Math.round(item.qty * 1000);
+      const rupees = +(item.line_total).toFixed(2);
+
+      document.getElementById('wtModalTitle').innerText = `${item.base_name || item.name} — वज़न / कीमत`;
+      document.getElementById('wtRateInfo').innerText = `वर्तमान दर: ₹${perKg} प्रति 1000g (${currentTier === 'a_level' ? 'A-Level' : 'सामान्य'})`;
+      document.getElementById('wtGramBox').value = grams;
+      document.getElementById('wtRupeeBox').value = rupees;
+      document.getElementById('weightModal').style.display = 'flex';
+      document.getElementById('wtGramBox').focus();
+    }
+
+    function closeWeightModal() {
+      editingIdx = null;
+      document.getElementById('weightModal').style.display = 'none';
+    }
+
+    function syncRupeeFromGram() {
+      if (editingIdx === null) return;
+      const item = cart[editingIdx];
+      const perKg = getPerKgRate(item);
+      const g = parseFloat(document.getElementById('wtGramBox').value || 0);
+      if (g < 0 || perKg <= 0) return;
+      const amt = (g / 1000) * perKg;
+      document.getElementById('wtRupeeBox').value = amt ? amt.toFixed(2) : '0.00';
+    }
+
+    function syncGramFromRupee() {
+      if (editingIdx === null) return;
+      const item = cart[editingIdx];
+      const perKg = getPerKgRate(item);
+      const amt = parseFloat(document.getElementById('wtRupeeBox').value || 0);
+      if (amt < 0 || perKg <= 0) return;
+      const g = Math.round((amt / perKg) * 1000);
+      document.getElementById('wtGramBox').value = g || 0;
+    }
+
+    function saveWeightEdit() {
+      if (editingIdx === null) return;
+      const item = cart[editingIdx];
+      const perKg = getPerKgRate(item);
+      const g = parseFloat(document.getElementById('wtGramBox').value || 0);
+      const amt = parseFloat(document.getElementById('wtRupeeBox').value || 0);
+
+      if (g <= 0 || amt <= 0) {
+        return alert('सही ग्राम या रुपये डालें!');
+      }
+
+      const kgQty = +(g / 1000).toFixed(3);
+      item.qty = kgQty;
+      item.rate = perKg;
+      item.line_total = +amt.toFixed(2);
+      item.name = `${item.base_name || item.name} (${g}g)`;
+
+      closeWeightModal();
+      renderCart();
+    }
+
+    function openExtraModal() { document.getElementById('extraModal').style.display = 'flex'; }
+    function closeExtraModal() { document.getElementById('extraModal').style.display = 'none'; }
+
+    function addExtraItem() {
+      const name = document.getElementById('extraName').value.trim() || 'अतिरिक्त आइटम';
+      const amt = parseFloat(document.getElementById('extraPrice').value || 0);
+      if (!amt || amt <= 0) return alert('रुपये (₹) डालें!');
+      cart.push({
+        key: 'ex_' + Date.now(),
+        product_id: null,
+        variant_id: null,
+        base_name: name,
+        name: name,
+        unit: 'नग',
+        is_weight: false,
+        normal_price: amt,
+        a_level_price: amt,
+        qty: 1,
+        rate: amt,
+        line_total: +amt.toFixed(2),
+        is_extra: true
+      });
+      document.getElementById('extraName').value = '';
+      document.getElementById('extraPrice').value = '';
+      closeExtraModal();
+      renderCart();
+    }
+
+    function changeQty(idx, delta) {
+      const item = cart[idx];
+      if (!item) return;
+      const nextQty = +(item.qty + delta).toFixed(3);
+      if (nextQty <= 0) {
+        cart.splice(idx, 1);
+      } else {
+        item.qty = nextQty;
+        if (item.is_weight) {
+          item.name = `${item.base_name || item.name} (${Math.round(nextQty * 1000)}g)`;
+        }
+        item.line_total = +(item.qty * item.rate).toFixed(2);
+      }
+      renderCart();
+    }
+
+    function removeItem(idx) {
+      cart.splice(idx, 1);
+      renderCart();
+    }
+
+    function renderCart() {
+      const container = document.getElementById('cartContainer');
+      const totalEl = document.getElementById('grandTotal');
+      const btn = document.getElementById('completeBtn');
+
+      if (!cart.length) {
+        container.innerHTML = '<div class="empty-msg">बिल खाली है। शॉर्टकट कोड, नाम या बारकोड से आइटम जोड़ें!</div>';
+        totalEl.innerText = '0.00';
+        btn.disabled = true;
+        return;
+      }
+
+      let grand = 0;
+      container.innerHTML = cart.map((c, idx) => {
+        grand += c.line_total;
+        const editBtn = c.is_weight
+          ? `<button type="button" class="edit-wt-btn" onclick="openWeightModal(${idx})">✏️ ग्राम/₹</button>`
+          : '';
+        return `
+          <div class="cart-row">
+            <div>
+              <div style="font-weight:700;">${c.name}</div>
+              <div style="font-size:13px; color:#4b5563;">₹${c.rate} × ${c.qty} = <b>₹${c.line_total.toFixed(2)}</b></div>
+            </div>
+            <div class="qty-ctrl">
+              ${editBtn}
+              <button type="button" class="qty-btn minus" onclick="changeQty(${idx}, -1)">-</button>
+              <span style="font-weight:700; min-width:28px; text-align:center;">${c.qty}</span>
+              <button type="button" class="qty-btn plus" onclick="changeQty(${idx}, 1)">+</button>
+              <button type="button" class="del-btn" onclick="removeItem(${idx})">🗑</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      totalEl.innerText = grand.toFixed(2);
+      btn.disabled = false;
+    }
+
+    async function completeBill() {
+      if (!cart.length) return;
+      const btn = document.getElementById('completeBtn');
+      btn.disabled = true;
+      btn.innerText = 'सेव हो रहा है...';
+
+      const payload = {
+        customer_name: document.getElementById('custName').value.trim(),
+        price_tier: currentTier,
+        payment_mode: document.getElementById('payMode').value,
+        items: cart
+      };
+
+      try {
+        const res = await fetch("{% url 'pos_complete_bill_api' %}", {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token }}'
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          if (data.low_stock_alerts && data.low_stock_alerts.length > 0) {
+            alert('कम स्टॉक अलर्ट:\n' + data.low_stock_alerts.join('\n'));
+          }
+          cart = [];
+          document.getElementById('custName').value = '';
+          renderCart();
+          window.location.href = `/pos/receipt/${data.bill_id}/`;
+        } else {
+          alert(data.message || 'बिल सेव नहीं हो पाया!');
+          btn.disabled = false;
+          btn.innerText = '✓ बिल पूरा करें';
+        }
+      } catch (err) {
+        alert('नेटवर्क की समस्या आई!');
+        btn.disabled = false;
+        btn.innerText = '✓ बिल पूरा करें';
+      }
+    }
+
+    async function openCameraModal() {
+      document.getElementById('cameraModal').style.display = 'flex';
+      const statusEl = document.getElementById('camStatus');
+      const video = document.getElementById('camVideo');
+      if (!('BarcodeDetector' in window)) {
+        statusEl.innerText = 'इस ब्राउज़र में सीधा कैमरा स्कैन उपलब्ध नहीं है; बॉक्स में बारकोड डालें।';
+        return;
+      }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = camStream;
+        const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'qr_code', 'upc_a', 'upc_e'] });
+        statusEl.innerText = 'बारकोड कैमरे के सामने रखें...';
+        const scanLoop = async () => {
+          if (!camStream) return;
+          try {
+            const barcodes = await detector.detect(video);
+            if (barcodes.length > 0) {
+              const code = barcodes[0].rawValue;
+              closeCameraModal();
+              scanInput.value = code;
+              scanInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+              return;
+            }
+          } catch (_) {}
+          requestAnimationFrame(scanLoop);
+        };
+        requestAnimationFrame(scanLoop);
+      } catch (e) {
+        statusEl.innerText = 'कैमरा अनुमति नहीं मिली या HTTPS ज़रूरी है।';
+      }
+    }
+
+    function closeCameraModal() {
+      document.getElementById('cameraModal').style.display = 'none';
+      if (camStream) {
+        camStream.getTracks().forEach(t => t.stop());
+        camStream = null;
+      }
+    }
+  </script>
+</body>
+</html>
