@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="hi">
 <head>
@@ -10,9 +9,11 @@
     body { background: #f3f4f6; color: #111827; padding-bottom: 82px; }
     .topbar { background: #2c3e9e; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 20; }
     .topbar h1 { font-size: 18px; font-weight: 700; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
+    .alert-icon-btn { position: relative; background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.35); border-radius: 8px; padding: 5px 9px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .alert-count-badge { background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 999px; }
     .logout-link { color: #fff; font-size: 12px; text-decoration: none; border: 1px solid rgba(255,255,255,0.4); padding: 4px 8px; border-radius: 6px; }
     .container { max-width: 960px; margin: 0 auto; padding: 12px; }
-    .alert-banner { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 10px; }
     .card { background: #fff; border-radius: 12px; padding: 14px; border: 1px solid #e5e7eb; margin-bottom: 12px; }
     .card-title { font-size: 16px; font-weight: 700; color: #1e3a8a; margin-bottom: 10px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -24,6 +25,7 @@
     .btn-primary { width: 100%; padding: 11px; border: none; border-radius: 10px; background: #2c3e9e; color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
     .btn-sm { padding: 7px 10px; border: none; border-radius: 8px; background: #16a34a; color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; }
     .btn-cam { padding: 0 12px; border: none; border-radius: 9px; background: #2c3e9e; color: #fff; font-size: 18px; cursor: pointer; }
+    .btn-clear { padding: 0 10px; border: 1px solid #d1d5db; border-radius: 9px; background: #fff; font-weight: 700; cursor: pointer; }
     .btn-sheet { padding: 7px 11px; border: 1.5px solid #ea580c; color: #ea580c; background: #fff; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; }
     .item-row { padding: 11px 0; border-bottom: 1px solid #f1f5f9; }
     .item-row:last-child { border-bottom: none; }
@@ -37,7 +39,15 @@
     .nav-btn.active { color: #1e3a8a; background: #eef2ff; }
     .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
     .modal-box { width: 100%; max-width: 420px; background: #fff; border-radius: 14px; padding: 18px; max-height: 85vh; overflow-y: auto; }
+    .alert-list-item { padding: 8px 0; border-bottom: 1px dashed #e5e7eb; font-size: 13px; color: #991b1b; font-weight: 600; }
+    .alert-list-item:last-child { border-bottom: none; }
     video { width: 100%; border-radius: 10px; background: #000; max-height: 240px; }
+    @media (max-width: 480px) {
+      .modal-box { padding: 14px; }
+      #editVariantModal .grid-3 { grid-template-columns: 1fr; gap: 0; }
+      #editVariantModal .grid-2 { grid-template-columns: 1fr 1fr; }
+      #editModalTitle { overflow-wrap: anywhere; }
+    }
     @media print {
       body * { visibility: hidden; }
       #quickSheetPrintArea, #quickSheetPrintArea * { visibility: visible; }
@@ -48,7 +58,13 @@
 <body>
   <div class="topbar">
     <h1>स्टॉक और स्टाफ</h1>
-    <a href="{% url 'pos_logout_view' %}" class="logout-link">बाहर निकलें</a>
+    <div class="topbar-right">
+      <button type="button" class="alert-icon-btn" onclick="openLowStockModal()" title="कम स्टॉक अलर्ट देखें">
+        <span>🔔</span>
+        <span class="alert-count-badge">{{ low_stock_variants|length }}</span>
+      </button>
+      <a href="{% url 'pos_logout_view' %}" class="logout-link">बाहर निकलें</a>
+    </div>
   </div>
 
   <div class="container">
@@ -56,15 +72,6 @@
       {% for message in messages %}
         <div class="msg">{{ message }}</div>
       {% endfor %}
-    {% endif %}
-
-    {% if low_stock_variants %}
-      <div class="alert-banner">
-        <b>कम स्टॉक अलर्ट:</b>
-        {% for lv in low_stock_variants %}
-          {{ lv.product.name }} ({{ lv.weight_or_size|default:lv.color|default:"" }} — {{ lv.stock_quantity }} बचा, सीमा {{ lv.low_stock_alert }}){% if not forloop.last %}, {% endif %}
-        {% endfor %}
-      </div>
     {% endif %}
 
     <!-- नया प्रोडक्ट / स्टॉक जोड़ें -->
@@ -164,44 +171,46 @@
         <button type="button" class="btn-sheet" onclick="openQuickSheet()">📋 शॉर्टकट कोड शीट देखें/प्रिंट करें</button>
       </div>
 
-      <form method="get" style="margin-bottom:10px;">
+      <form method="get" id="stockSearchForm" style="margin-bottom:10px;" onsubmit="filterLocalStock(); return false;">
         <div class="barcode-wrap">
           <input type="text" id="searchStockInput" name="q" value="{{ q }}" placeholder="नाम, कोड (1, 2) लिखें या बारकोड स्कैन करें..." oninput="filterLocalStock()">
           <button type="button" class="btn-cam" onclick="openStockCam('searchStockInput', true)">📷</button>
+          <button type="button" class="btn-clear" onclick="clearStockSearch()" title="साफ़ करें">✕</button>
         </div>
       </form>
 
       <div id="stockListBox">
         {% for v in variants %}
-          <div class="item-row stock-entry" data-search="{{ v.product.name|lower }} {{ v.weight_or_size|default:''|lower }} {{ v.color|default:''|lower }} {{ v.barcode|default:''|lower }} {{ v.quick_code|default:''|lower }}">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <div>
+          <div class="item-row stock-entry"
+               data-search="{{ v.product.name|lower }} {{ v.weight_or_size|default:''|lower }} {{ v.color|default:''|lower }} {{ v.barcode|default:''|lower }} {{ v.quick_code|default:''|lower }}">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <div style="min-width:0; flex:1;">
                 <div style="font-weight:700; font-size:15px;">
                   {{ v.product.name }} — {{ v.weight_or_size|default:v.color|default:"Standard" }} ({{ v.product.get_unit_display }})
                 </div>
-                <div style="font-size:12px; color:#4b5563;">
+                <div style="font-size:12px; color:#4b5563; margin-top:2px;">
                   खरीद: ₹{{ v.cost_price }} | सामान्य: ₹{{ v.selling_price }} | A-Level: ₹{{ v.get_effective_a_level_price }} | अलर्ट: {{ v.low_stock_alert }}
                   {% if v.quick_code %} • कोड: <b>{{ v.quick_code }}</b>{% endif %}
                   {% if v.barcode %} • बारकोड: {{ v.barcode }}{% endif %}
                   • ऑनलाइन: {% if v.show_on_online and v.product.show_on_online %}हाँ{% else %}नहीं (केवल दुकान){% endif %}
                 </div>
               </div>
-              <span class="badge {% if v.stock_quantity <= v.low_stock_alert %}low{% endif %}">
-                बचा: {{ v.stock_quantity }}
-              </span>
+              <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex-shrink:0;">
+                <span class="badge {% if v.stock_quantity <= v.low_stock_alert %}low{% endif %}">बचा: {{ v.stock_quantity }}</span>
+                <button type="button" class="btn-sm" style="background:#2c3e9e; padding:6px 11px; font-size:12px;"
+                        data-id="{{ v.id }}"
+                        data-title="{{ v.product.name }} — {{ v.weight_or_size|default:v.color|default:'Standard' }}"
+                        data-stock="{{ v.stock_quantity }}"
+                        data-cost="{{ v.cost_price }}"
+                        data-sell="{{ v.selling_price }}"
+                        data-alevel="{{ v.a_level_price }}"
+                        data-code="{{ v.quick_code|default:'' }}"
+                        data-barcode="{{ v.barcode|default:'' }}"
+                        data-alert="{{ v.low_stock_alert }}"
+                        data-online="{% if v.show_on_online and v.product.show_on_online %}1{% else %}0{% endif %}"
+                        onclick="openEditVariantModal(this)">✏️ बदलें / स्टॉक</button>
+              </div>
             </div>
-
-            <form method="post" style="display:grid; grid-template-columns: repeat(5, 1fr) auto; gap:6px; margin-top:8px;">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="update_variant">
-              <input type="hidden" name="variant_id" value="{{ v.id }}">
-              <input type="number" name="add_qty" placeholder="+ स्टॉक जोड़ें" style="padding:6px 8px; font-size:12px;">
-              <input type="number" step="0.01" name="selling_price" value="{{ v.selling_price }}" title="सामान्य रेट" style="padding:6px 8px; font-size:12px;">
-              <input type="number" step="0.01" name="a_level_price" value="{{ v.a_level_price }}" title="A-Level रेट" style="padding:6px 8px; font-size:12px;">
-              <input type="text" name="quick_code" value="{{ v.quick_code|default:'' }}" placeholder="कोड" style="padding:6px 8px; font-size:12px;">
-              <input type="number" name="low_stock_alert" value="{{ v.low_stock_alert }}" title="अलर्ट सीमा" style="padding:6px 8px; font-size:12px;">
-              <button type="submit" class="btn-sm">अपडेट</button>
-            </form>
           </div>
         {% empty %}
           <div style="color:#6b7280; font-size:14px;">अभी कोई प्रोडक्ट स्टॉक में नहीं है।</div>
@@ -243,6 +252,23 @@
     <a href="{% url 'pos_reports_view' %}" class="nav-btn"><span>📊</span><span>रिपोर्ट</span></a>
   </div>
 
+  <!-- कम स्टॉक अलर्ट मोडल -->
+  <div id="lowStockModal" class="modal-bg">
+    <div class="modal-box">
+      <div style="font-size:17px; font-weight:800; color:#991b1b; margin-bottom:10px;">🔔 कम स्टॉक अलर्ट ({{ low_stock_variants|length }})</div>
+      {% for lv in low_stock_variants %}
+        <div class="alert-list-item">
+          {{ lv.product.name }} ({{ lv.weight_or_size|default:lv.color|default:"Standard" }}) — <b>{{ lv.stock_quantity }}</b> बचा (सीमा: {{ lv.low_stock_alert }})
+        </div>
+      {% empty %}
+        <div style="font-size:13px; color:#166534; font-weight:600;">अभी कोई आइटम कम स्टॉक सीमा से नीचे नहीं है।</div>
+      {% endfor %}
+      <div style="display:flex; justify-content:flex-end; margin-top:14px;">
+        <button type="button" onclick="closeLowStockModal()" style="padding:8px 14px; border:none; border-radius:8px; background:#e5e7eb; font-weight:600; cursor:pointer;">बंद करें</button>
+      </div>
+    </div>
+  </div>
+
   <!-- शॉर्टकट कोड शीट मोडल -->
   <div id="quickSheetModal" class="modal-bg">
     <div class="modal-box" id="quickSheetPrintArea">
@@ -263,6 +289,49 @@
     </div>
   </div>
 
+  <!-- प्रोडक्ट एडिट / स्टॉक जोड़ें / डिलीट डायलॉग -->
+  <div id="editVariantModal" class="modal-bg">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+        <div id="editModalTitle" style="font-size:17px; font-weight:800; color:#1e3a8a;">आइटम बदलें</div>
+        <span id="editModalCurrentStock" class="badge">बचा: 0</span>
+      </div>
+      <div style="font-size:12px; color:#6b7280; margin-bottom:12px;">नया स्टॉक जोड़ने के लिए + में संख्या लिखें (जैसे 20) या कम करने के लिए - में लिखें।</div>
+
+      <form method="post" id="editVariantForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_variant">
+        <input type="hidden" name="variant_id" id="editVariantId">
+        <div class="grid-2">
+          <div class="field"><label>+ / - स्टॉक जोड़ें या घटाएं</label><input type="number" name="add_qty" id="editAddQty" placeholder="जैसे: 10 या -5"></div>
+          <div class="field"><label>अलर्ट सीमा</label><input type="number" name="low_stock_alert" id="editLowAlert" min="0" required></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>खरीद रेट (₹)</label><input type="number" step="0.01" min="0" name="cost_price" id="editCostPrice" required></div>
+          <div class="field"><label>सामान्य रेट (₹)</label><input type="number" step="0.01" min="0" name="selling_price" id="editSellingPrice" required></div>
+          <div class="field"><label>A-Level रेट (₹)</label><input type="number" step="0.01" min="0" name="a_level_price" id="editALevelPrice"></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>शॉर्टकट कोड</label><input type="text" name="quick_code" id="editQuickCode" placeholder="जैसे: 1, 2"></div>
+          <div class="field"><label>बारकोड</label><input type="text" name="barcode" id="editBarcode" placeholder="बारकोड नंबर"></div>
+        </div>
+        <label class="check-inline"><input type="checkbox" name="show_on_online" id="editShowOnline"><span>YP-Mart ऑनलाइन वेबसाइट/ऐप पर दिखाएं</span></label>
+        <div style="display:flex; gap:8px; justify-content:space-between; align-items:center; margin-top:12px; flex-wrap:wrap;">
+          <button type="button" onclick="confirmDeleteVariant()" style="padding:9px 12px; border:none; border-radius:9px; background:#dc2626; color:#fff; font-weight:700; font-size:13px; cursor:pointer;">🗑️ डिलीट करें</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" onclick="closeEditVariantModal()" style="padding:9px 14px; border:none; border-radius:9px; background:#e5e7eb; font-weight:600; font-size:13px; cursor:pointer;">रद्द करें</button>
+            <button type="submit" style="padding:9px 16px; border:none; border-radius:9px; background:#16a34a; color:#fff; font-weight:700; font-size:13px; cursor:pointer;">सेव करें</button>
+          </div>
+        </div>
+      </form>
+      <form method="post" id="deleteVariantForm" style="display:none;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="delete_variant">
+        <input type="hidden" name="variant_id" id="deleteVariantId">
+      </form>
+    </div>
+  </div>
+
   <!-- कैमरा स्कैनर मोडल -->
   <div id="stockCamModal" class="modal-bg">
     <div class="modal-box">
@@ -280,15 +349,47 @@
     let targetInputId = 'addBarcodeInput';
     let triggerFilterAfterScan = false;
 
+    function openLowStockModal() { document.getElementById('lowStockModal').style.display = 'flex'; }
+    function closeLowStockModal() { document.getElementById('lowStockModal').style.display = 'none'; }
+
     function openQuickSheet() { document.getElementById('quickSheetModal').style.display = 'flex'; }
     function closeQuickSheet() { document.getElementById('quickSheetModal').style.display = 'none'; }
 
     function filterLocalStock() {
-      const q = (document.getElementById('searchStockInput').value || '').trim().toLowerCase();
+      const inputEl = document.getElementById('searchStockInput');
+      const rawQ = (inputEl ? inputEl.value : '').trim().toLowerCase();
+      let visibleCount = 0;
+
       document.querySelectorAll('.stock-entry').forEach(row => {
-        const hay = row.getAttribute('data-search') || '';
-        row.style.display = (!q || hay.includes(q)) ? 'block' : 'none';
+        const hay = (row.getAttribute('data-search') || '').toLowerCase();
+        const isMatch = !rawQ || hay.includes(rawQ);
+        row.style.display = isMatch ? 'block' : 'none';
+        if (isMatch) visibleCount++;
       });
+
+      let emptyMsg = document.getElementById('noSearchMatchMsg');
+      if (!emptyMsg) {
+        emptyMsg = document.createElement('div');
+        emptyMsg.id = 'noSearchMatchMsg';
+        emptyMsg.style.cssText = 'color:#dc2626; font-size:13px; font-weight:700; padding:8px 0; display:none;';
+        document.getElementById('stockListBox').appendChild(emptyMsg);
+      }
+
+      if (rawQ && visibleCount === 0) {
+        emptyMsg.innerText = `"${rawQ}" के लिए कोई स्टॉक आइटम नहीं मिला।`;
+        emptyMsg.style.display = 'block';
+      } else {
+        emptyMsg.style.display = 'none';
+      }
+    }
+
+    function clearStockSearch() {
+      const inputEl = document.getElementById('searchStockInput');
+      if (inputEl) {
+        inputEl.value = '';
+        inputEl.focus();
+      }
+      filterLocalStock();
     }
 
     async function openStockCam(inputId, shouldFilter = false) {
@@ -311,7 +412,12 @@
           try {
             const codes = await detector.detect(video);
             if (codes.length > 0) {
-              document.getElementById(targetInputId).value = codes[0].rawValue;
+              const scannedVal = (codes[0].rawValue || '').trim();
+              const targetEl = document.getElementById(targetInputId);
+              if (targetEl) {
+                targetEl.value = scannedVal;
+                targetEl.dispatchEvent(new Event('input', { bubbles: true }));
+              }
               closeStockCam();
               if (triggerFilterAfterScan) filterLocalStock();
               return;
@@ -332,6 +438,42 @@
         stockStream = null;
       }
     }
+
+    function openEditVariantModal(btn) {
+      const id = btn.getAttribute('data-id');
+      const title = btn.getAttribute('data-title') || 'आइटम बदलें';
+      const stock = btn.getAttribute('data-stock') || '0';
+      document.getElementById('editVariantId').value = id;
+      document.getElementById('deleteVariantId').value = id;
+      document.getElementById('editModalTitle').innerText = title;
+      document.getElementById('editModalCurrentStock').innerText = `बचा: ${stock}`;
+      document.getElementById('editAddQty').value = '';
+      document.getElementById('editCostPrice').value = btn.getAttribute('data-cost') || '0';
+      document.getElementById('editSellingPrice').value = btn.getAttribute('data-sell') || '0';
+      document.getElementById('editALevelPrice').value = btn.getAttribute('data-alevel') || '0';
+      document.getElementById('editQuickCode').value = btn.getAttribute('data-code') || '';
+      document.getElementById('editBarcode').value = btn.getAttribute('data-barcode') || '';
+      document.getElementById('editLowAlert').value = btn.getAttribute('data-alert') || '10';
+      document.getElementById('editShowOnline').checked = btn.getAttribute('data-online') === '1';
+      document.getElementById('editVariantModal').style.display = 'flex';
+    }
+
+    function closeEditVariantModal() {
+      document.getElementById('editVariantModal').style.display = 'none';
+    }
+
+    function confirmDeleteVariant() {
+      const title = document.getElementById('editModalTitle').innerText;
+      if (confirm(`क्या आप वाकई "${title}" को स्टॉक सूची से डिलीट करना चाहते हैं?`)) {
+        document.getElementById('deleteVariantForm').submit();
+      }
+    }
+
+    document.getElementById('editVariantModal').addEventListener('click', function(event) {
+      if (event.target === this) closeEditVariantModal();
+    });
+
+    window.addEventListener('DOMContentLoaded', filterLocalStock);
   </script>
 </body>
 </html>

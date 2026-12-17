@@ -11,8 +11,8 @@
     .topbar h1 { font-size: 18px; font-weight: 700; }
     .logout-link { color: #fff; font-size: 12px; text-decoration: none; border: 1px solid rgba(255,255,255,0.4); padding: 4px 8px; border-radius: 6px; }
     .container { max-width: 960px; margin: 0 auto; padding: 12px; }
-    .section-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-    .sec-btn { padding: 11px; border-radius: 10px; border: 1.5px solid #2c3e9e; background: #fff; color: #2c3e9e; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .section-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .sec-btn { padding: 10px 8px; border-radius: 10px; border: 1.5px solid #2c3e9e; background: #fff; color: #2c3e9e; font-weight: 700; font-size: 13px; cursor: pointer; }
     .sec-btn.active { background: #2c3e9e; color: #fff; }
     .filter-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
     .filter-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
@@ -32,13 +32,16 @@
     .input-sm { padding: 8px 10px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 13px; width: 100%; }
     .btn-go { padding: 8px 14px; border: none; border-radius: 8px; background: #2c3e9e; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
     .btn-print-list { width: 100%; padding: 10px; border: none; border-radius: 10px; background: #ea580c; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: 10px; }
-    .stock-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+    .stock-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+    .stock-row:last-child { border-bottom: none; }
+    .val-total-banner { background: #eef2ff; border: 1.5px solid #c7d2fe; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .val-total-amount { font-size: 21px; font-weight: 800; color: #1e3a8a; }
     .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; height: 58px; background: #fff; border-top: 1px solid #e5e7eb; display: grid; grid-template-columns: repeat(3, 1fr); z-index: 25; }
     .nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; color: #4b5563; font-size: 12px; font-weight: 700; gap: 2px; }
     .nav-btn.active { color: #1e3a8a; background: #eef2ff; }
     @media print {
       body { background: #fff; padding: 0; }
-      .topbar, .section-tabs, .filter-row-4, .range-box, .btn-print-list, .bottom-nav, #reportSection { display: none !important; }
+      .topbar, .section-tabs, .filter-row-4, .range-box, .btn-print-list, .bottom-nav, #reportSection, #valuationSection { display: none !important; }
       #stockSection { display: block !important; }
       .card { border: none; box-shadow: none; padding: 0; }
     }
@@ -52,12 +55,13 @@
 
   <div class="container">
     <div class="section-tabs">
-      <button type="button" id="tabReportBtn" class="sec-btn {% if section != 'stock_list' %}active{% endif %}" onclick="switchSection('report')">📊 बिक्री और मुनाफा रिपोर्ट</button>
+      <button type="button" id="tabReportBtn" class="sec-btn {% if section != 'stock_list' and section != 'stock_value' %}active{% endif %}" onclick="switchSection('report')">📊 बिक्री और मुनाफा रिपोर्ट</button>
       <button type="button" id="tabStockBtn" class="sec-btn {% if section == 'stock_list' %}active{% endif %}" onclick="switchSection('stock_list')">📦 स्टॉक सूची</button>
+      <button type="button" id="tabValueBtn" class="sec-btn {% if section == 'stock_value' %}active{% endif %}" onclick="switchSection('stock_value')">💰 स्टॉक मूल्य</button>
     </div>
 
     <!-- हिस्सा 1: बिक्री और मुनाफा रिपोर्ट -->
-    <div id="reportSection" style="{% if section == 'stock_list' %}display:none;{% endif %}">
+    <div id="reportSection" style="{% if section == 'stock_list' or section == 'stock_value' %}display:none;{% endif %}">
       <div class="filter-row">
         <a href="?period=today&section=report" class="pill {% if period == 'today' %}active{% endif %}">आज</a>
         <a href="?period=weekly&section=report" class="pill {% if period == 'weekly' %}active{% endif %}">7 दिन</a>
@@ -129,6 +133,33 @@
         {% endfor %}
       </div>
     </div>
+
+    <!-- हिस्सा 3: बचा हुआ स्टॉक व कुल लागत मूल्य -->
+    <div id="valuationSection" style="{% if section != 'stock_value' %}display:none;{% endif %}">
+      <div class="val-total-banner">
+        <div>
+          <div style="font-size:13px; font-weight:700; color:#1e3a8a;">कुल बचा हुआ स्टॉक मूल्य</div>
+          <div style="font-size:11px; color:#4b5563;">खरीद रेट (Cost Price) के हिसाब से कुल माल की कीमत</div>
+        </div>
+        <div class="val-total-amount">₹{{ total_stock_cost_value }}</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">बचे हुए स्टॉक का हिसाब ({{ stock_valuation_items|length }} आइटम)</div>
+
+        {% for item in stock_valuation_items %}
+          <div class="stock-row">
+            <div>
+              <div style="font-weight:700;">{{ forloop.counter }}. {{ item.product.name }} ({{ item.weight_or_size|default:item.color|default:"Standard" }})</div>
+              <div style="font-size:12px; color:#4b5563;">स्टॉक: <b>{{ item.stock_quantity }}</b> × खरीद रेट: <b>₹{{ item.unit_cost }}</b></div>
+            </div>
+            <div style="font-weight:800; color:#15803d; font-size:15px;">₹{{ item.line_cost_value }}</div>
+          </div>
+        {% empty %}
+          <div style="color:#6b7280; font-size:14px;">अभी कोई स्टॉक आइटम उपलब्ध नहीं है।</div>
+        {% endfor %}
+      </div>
+    </div>
   </div>
 
   <div class="bottom-nav">
@@ -141,18 +172,27 @@
     function switchSection(sec) {
       const rep = document.getElementById('reportSection');
       const stk = document.getElementById('stockSection');
+      const val = document.getElementById('valuationSection');
       const b1 = document.getElementById('tabReportBtn');
       const b2 = document.getElementById('tabStockBtn');
+      const b3 = document.getElementById('tabValueBtn');
+
+      rep.style.display = 'none';
+      stk.style.display = 'none';
+      val.style.display = 'none';
+      b1.classList.remove('active');
+      b2.classList.remove('active');
+      b3.classList.remove('active');
+
       if (sec === 'stock_list') {
-        rep.style.display = 'none';
         stk.style.display = 'block';
-        b1.classList.remove('active');
         b2.classList.add('active');
+      } else if (sec === 'stock_value') {
+        val.style.display = 'block';
+        b3.classList.add('active');
       } else {
         rep.style.display = 'block';
-        stk.style.display = 'none';
         b1.classList.add('active');
-        b2.classList.remove('active');
       }
     }
   </script>

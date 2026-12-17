@@ -12,6 +12,10 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from decimal import Decimal, InvalidOperation
+from django.db import transaction
+from django.db.models import Q, F
+from django.shortcuts import render, redirect, get_object_or_404
 
 from .models import Category, POSBill, POSBillItem, Product, ProductVariant, ShopRole
 
@@ -191,6 +195,10 @@ def pos_complete_bill_api(request):
                     )
                     if variant_obj:
                         product_obj = variant_obj.product
+                        if Decimal(str(variant_obj.stock_quantity)) <= 0 or Decimal(str(variant_obj.stock_quantity)) < qty:
+                            raise ValueError(
+                                f'"{_get_variant_label(variant_obj, product_obj)}" का स्टॉक पर्याप्त नहीं है (उपलब्ध: {variant_obj.stock_quantity})!'
+                            )
                         cost_rate = Decimal(str(variant_obj.cost_price or product_obj.cost_price or 0))
                         variant_obj.stock_quantity = max(0, variant_obj.stock_quantity - int_qty)
                         variant_obj.total_sold = (variant_obj.total_sold or 0) + int_qty
@@ -208,6 +216,10 @@ def pos_complete_bill_api(request):
                 elif not is_extra and product_id:
                     product_obj = Product.objects.select_for_update().filter(id=product_id).first()
                     if product_obj:
+                        if Decimal(str(product_obj.stock_quantity)) <= 0 or Decimal(str(product_obj.stock_quantity)) < qty:
+                            raise ValueError(
+                                f'"{product_obj.name}" का स्टॉक पर्याप्त नहीं है (उपलब्ध: {product_obj.stock_quantity})!'
+                            )
                         cost_rate = Decimal(str(product_obj.cost_price or 0))
                         product_obj.stock_quantity = max(0, product_obj.stock_quantity - int_qty)
                         product_obj.total_sold = (product_obj.total_sold or 0) + int_qty
@@ -245,10 +257,15 @@ def pos_complete_bill_api(request):
     except (InvalidOperation, ValueError) as exc:
         return JsonResponse({'status': 'error', 'message': f'गलत संख्या: {exc}'}, status=400)
 
+    
+
 @login_required(login_url='pos_login_view')
 def pos_stock_view(request):
     if not is_pos_owner(request.user):
-        messages.error(request, 'स्टॉक केवल मालिक (Owner) ही देख या बदल सकते हैं!')
+        messages.error(
+            request,
+            'स्टॉक केवल मालिक (Owner) ही देख या बदल सकते हैं!'
+        )
         return redirect('pos_billing_view')
 
     categories = Category.objects.all().order_by('name')
@@ -256,14 +273,21 @@ def pos_stock_view(request):
     if request.method == 'POST':
         action = request.POST.get('action', 'add_item')
 
+        # ==========================================
+        # ADD NEW ITEM
+        # ==========================================
         if action == 'add_item':
             name = request.POST.get('name', '').strip()
             category_id = request.POST.get('category_id')
-            variant_label = request.POST.get('variant_label', '').strip() or 'Standard'
+            variant_label = request.POST.get(
+                'variant_label', ''
+            ).strip() or 'Standard'
+
             barcode = request.POST.get('barcode', '').strip() or None
             quick_code = request.POST.get('quick_code', '').strip() or None
             show_on_online = request.POST.get('show_on_online') == 'on'
             uploaded_image = request.FILES.get('image')
+
             unit = request.POST.get('unit', 'pcs')
             if unit not in ('kg', 'ltr', 'pcs', 'pkt'):
                 unit = 'pcs'
@@ -274,8 +298,18 @@ def pos_stock_view(request):
                 a_level_price = Decimal(request.POST.get('a_level_price') or '0')
                 stock_qty = int(float(request.POST.get('stock_qty') or '0'))
                 low_alert = int(float(request.POST.get('low_stock_alert') or '10'))
-            except InvalidOperation:
-                messages.error(request, 'रेट, स्टॉक और अलर्ट सीमा में सही संख्या डालें!')
+
+                if min(cost_price, selling_price, a_level_price) < 0:
+                    raise InvalidOperation
+
+                if stock_qty < 0 or low_alert < 0:
+                    raise ValueError
+
+            except (InvalidOperation, ValueError, TypeError):
+                messages.error(
+                    request,
+                    'रेट, स्टॉक और अलर्ट सीमा में सही संख्या डालें!'
+                )
                 return redirect('pos_stock_view')
 
             if not name:
@@ -283,10 +317,14 @@ def pos_stock_view(request):
                 return redirect('pos_stock_view')
 
             category = Category.objects.filter(id=category_id).first() or categories.first()
+
             if not category:
-                category = Category.objects.create(name='सामान्य (General)')
+                category = Category.objects.create(
+                    name='सामान्य (General)'
+                )
 
             with transaction.atomic():
+
                 product_defaults = {
                     'name': name,
                     'category': category,
@@ -297,6 +335,7 @@ def pos_stock_view(request):
                     'is_active': True,
                     'show_on_online': show_on_online,
                 }
+
                 if uploaded_image:
                     product_defaults['image'] = uploaded_image
 
@@ -304,19 +343,36 @@ def pos_stock_view(request):
                     name__iexact=name,
                     defaults=product_defaults,
                 )
+
                 if not created:
                     product.unit = unit
+                    product.category = category
                     product.show_on_online = show_on_online
                     product.cost_price = cost_price
                     product.selling_price = selling_price
                     product.stock_quantity = stock_qty
-                    update_fields = ['unit', 'show_on_online', 'cost_price', 'selling_price', 'stock_quantity']
+                    product.is_active = True
+
+                    update_fields = [
+                        'unit',
+                        'category',
+                        'show_on_online',
+                        'cost_price',
+                        'selling_price',
+                        'stock_quantity',
+                        'is_active',
+                    ]
+
                     if uploaded_image:
                         product.image = uploaded_image
                         update_fields.append('image')
+
                     product.save(update_fields=update_fields)
 
-                existing_variant = ProductVariant.objects.filter(product=product).order_by('id').first()
+                existing_variant = ProductVariant.objects.filter(
+                    product=product
+                ).order_by('id').first()
+
                 variant_data = {
                     'weight_or_size': variant_label,
                     'cost_price': cost_price,
@@ -329,38 +385,89 @@ def pos_stock_view(request):
                     'stock_quantity': stock_qty,
                     'is_active': True,
                 }
+
                 if uploaded_image:
                     variant_data['image'] = uploaded_image
 
                 if existing_variant:
                     for field, val in variant_data.items():
                         setattr(existing_variant, field, val)
+
                     existing_variant.save()
                     primary_variant = existing_variant
+
                 else:
-                    primary_variant = ProductVariant.objects.create(product=product, **variant_data)
+                    primary_variant = ProductVariant.objects.create(
+                        product=product,
+                        **variant_data
+                    )
 
-                # Purane duplicate/extra variants band karein taaki 2-2 rows na dikhein
-                ProductVariant.objects.filter(product=product).exclude(id=primary_variant.id).update(is_active=False)
+                # Extra / duplicate variants deactivate karein
+                ProductVariant.objects.filter(
+                    product=product
+                ).exclude(
+                    id=primary_variant.id
+                ).update(is_active=False)
 
-            messages.success(request, f'"{name}" ({variant_label}) स्टॉक में सेव हो गया!')
+            messages.success(
+                request,
+                f'"{name}" ({variant_label}) स्टॉक में सेव हो गया!'
+            )
             return redirect('pos_stock_view')
 
+        # ==========================================
+        # UPDATE VARIANT / STOCK
+        # ==========================================
         elif action == 'update_variant':
             variant_id = request.POST.get('variant_id')
-            variant = get_object_or_404(ProductVariant, id=variant_id)
+
+            variant = get_object_or_404(
+                ProductVariant,
+                id=variant_id,
+                is_active=True
+            )
+
             try:
                 add_qty = int(float(request.POST.get('add_qty') or '0'))
-                new_cost = Decimal(request.POST.get('cost_price') or variant.cost_price)
-                new_sell = Decimal(request.POST.get('selling_price') or variant.selling_price)
-                new_a_level = Decimal(request.POST.get('a_level_price') or variant.a_level_price)
-                new_alert = int(float(request.POST.get('low_stock_alert') or variant.low_stock_alert))
-                new_quick_code = request.POST.get('quick_code', '').strip() or None
-                new_barcode = request.POST.get('barcode', '').strip() or None
+
+                new_cost = Decimal(
+                    request.POST.get('cost_price') or variant.cost_price
+                )
+
+                new_sell = Decimal(
+                    request.POST.get('selling_price') or variant.selling_price
+                )
+
+                new_a_level = Decimal(
+                    request.POST.get('a_level_price') or variant.a_level_price
+                )
+
+                new_alert = int(float(
+                    request.POST.get('low_stock_alert') or variant.low_stock_alert
+                ))
+
+                new_quick_code = request.POST.get(
+                    'quick_code', ''
+                ).strip() or None
+
+                new_barcode = request.POST.get(
+                    'barcode', ''
+                ).strip() or None
+
                 online_flag = request.POST.get('show_on_online') == 'on'
 
+                if min(new_cost, new_sell, new_a_level) < 0:
+                    raise InvalidOperation
+
+                if new_alert < 0:
+                    raise ValueError
+
                 with transaction.atomic():
-                    updated_stock = max(0, variant.stock_quantity + add_qty)
+                    updated_stock = max(
+                        0,
+                        variant.stock_quantity + add_qty
+                    )
+
                     variant.stock_quantity = updated_stock
                     variant.cost_price = new_cost
                     variant.selling_price = new_sell
@@ -370,37 +477,129 @@ def pos_stock_view(request):
                     variant.barcode = new_barcode
                     variant.show_on_online = online_flag
                     variant.is_active = True
+
                     variant.save()
 
-                    variant.product.stock_quantity = updated_stock
-                    variant.product.cost_price = new_cost
-                    variant.product.selling_price = new_sell
-                    variant.product.show_on_online = online_flag
-                    variant.product.save(update_fields=['stock_quantity', 'cost_price', 'selling_price', 'show_on_online'])
+                    product = variant.product
+                    product.stock_quantity = updated_stock
+                    product.cost_price = new_cost
+                    product.selling_price = new_sell
+                    product.show_on_online = online_flag
+                    product.is_active = True
 
-                messages.success(request, f'"{_get_variant_label(variant, variant.product)}" अपडेट हो गया!')
-            except InvalidOperation:
+                    product.save(update_fields=[
+                        'stock_quantity',
+                        'cost_price',
+                        'selling_price',
+                        'show_on_online',
+                        'is_active',
+                    ])
+
+                messages.success(
+                    request,
+                    f'"{_get_variant_label(variant, variant.product)}" अपडेट हो गया!'
+                )
+
+            except (InvalidOperation, ValueError, TypeError):
                 messages.error(request, 'सही संख्या डालें!')
+
             return redirect('pos_stock_view')
 
-        elif action == 'create_staff':
-            staff_username = request.POST.get('staff_username', '').strip()
-            staff_password = request.POST.get('staff_password', '').strip()
-            if not staff_username or not staff_password:
-                messages.error(request, 'स्टाफ की यूज़र आईडी और पासवर्ड दोनों डालें!')
-            elif User.objects.filter(username=staff_username).exists():
-                messages.error(request, 'यह यूज़र आईडी पहले से बनी है!')
-            else:
-                u = User.objects.create_user(username=staff_username, password=staff_password)
-                ShopRole.objects.create(user=u, role='staff')
-                messages.success(request, f'स्टाफ आईडी "{staff_username}" बन गई (केवल बिलिंग अनुमति)!')
+        # ==========================================
+        # DELETE VARIANT (SOFT DELETE)
+        # ==========================================
+        elif action == 'delete_variant':
+            variant_id = request.POST.get('variant_id')
+
+            variant = get_object_or_404(
+                ProductVariant,
+                id=variant_id,
+                is_active=True
+            )
+
+            product = variant.product
+            label = _get_variant_label(variant, product)
+
+            with transaction.atomic():
+                variant.is_active = False
+                variant.save(update_fields=['is_active'])
+
+                remaining_active = ProductVariant.objects.filter(
+                    product=product,
+                    is_active=True
+                ).exists()
+
+                if not remaining_active:
+                    product.is_active = False
+                    product.save(update_fields=['is_active'])
+
+            messages.success(
+                request,
+                f'"{label}" स्टॉक सूची से हटा दिया गया!'
+            )
+
             return redirect('pos_stock_view')
+
+        # ==========================================
+        # CREATE STAFF
+        # ==========================================
+        elif action == 'create_staff':
+            staff_username = request.POST.get(
+                'staff_username', ''
+            ).strip()
+
+            staff_password = request.POST.get(
+                'staff_password', ''
+            ).strip()
+
+            if not staff_username or not staff_password:
+                messages.error(
+                    request,
+                    'स्टाफ की यूज़र आईडी और पासवर्ड दोनों डालें!'
+                )
+
+            elif User.objects.filter(
+                username=staff_username
+            ).exists():
+                messages.error(
+                    request,
+                    'यह यूज़र आईडी पहले से बनी है!'
+                )
+
+            else:
+                u = User.objects.create_user(
+                    username=staff_username,
+                    password=staff_password
+                )
+
+                ShopRole.objects.create(
+                    user=u,
+                    role='staff'
+                )
+
+                messages.success(
+                    request,
+                    f'स्टाफ आईडी "{staff_username}" बन गई (केवल बिलिंग अनुमति)!'
+                )
+
+            return redirect('pos_stock_view')
+
+    # ==========================================
+    # GET REQUEST / STOCK LIST
+    # ==========================================
 
     q = request.GET.get('q', '').strip()
-    variants = ProductVariant.objects.select_related('product', 'product__category').filter(
+
+    variants = ProductVariant.objects.select_related(
+        'product',
+        'product__category'
+    ).filter(
         is_active=True,
         product__is_active=True
-    ).order_by('product__name', 'id')
+    ).order_by(
+        'product__name',
+        'id'
+    )
 
     if q:
         variants = variants.filter(
@@ -410,18 +609,30 @@ def pos_stock_view(request):
             Q(weight_or_size__icontains=q)
         )
 
-    low_stock_variants = ProductVariant.objects.select_related('product').filter(
+    # Low stock products
+    low_stock_variants = ProductVariant.objects.select_related(
+        'product'
+    ).filter(
         is_active=True,
         product__is_active=True,
         stock_quantity__lte=F('low_stock_alert')
     ).order_by('stock_quantity')
 
-    quick_code_items = ProductVariant.objects.select_related('product').filter(
+    # Quick code products
+    quick_code_items = ProductVariant.objects.select_related(
+        'product'
+    ).filter(
         is_active=True,
         product__is_active=True
-    ).exclude(Q(quick_code__isnull=True) | Q(quick_code='')).order_by('quick_code')
+    ).exclude(
+        Q(quick_code__isnull=True) |
+        Q(quick_code='')
+    ).order_by('quick_code')
 
-    staff_users = User.objects.filter(shop_role__role='staff')
+    # Staff users
+    staff_users = User.objects.filter(
+        shop_role__role='staff'
+    )
 
     context = {
         'is_owner': True,
@@ -432,7 +643,13 @@ def pos_stock_view(request):
         'quick_code_items': quick_code_items,
         'staff_users': staff_users,
     }
-    return render(request, 'pos/stock.html', context)
+
+    return render(
+        request,
+        'pos/stock.html',
+        context
+    )
+
 
 @login_required(login_url='pos_login_view')
 def pos_reports_view(request):
@@ -485,6 +702,19 @@ def pos_reports_view(request):
     except ValueError:
         messages.error(request, 'स्टॉक संख्या में सही अंक डालें!')
 
+    stock_valuation_items = []
+    total_stock_cost_value = Decimal('0.00')
+
+    for sv in stock_variants:
+        unit_cost = Decimal(str(sv.cost_price or sv.product.cost_price or 0)).quantize(Decimal('0.01'))
+        stock_qty = int(sv.stock_quantity or 0)
+        line_cost_value = (Decimal(str(stock_qty)) * unit_cost).quantize(Decimal('0.01'))
+        total_stock_cost_value += line_cost_value
+
+        sv.unit_cost = unit_cost
+        sv.line_cost_value = line_cost_value
+        stock_valuation_items.append(sv)
+
     context = {
         'is_owner': True,
         'bills': bills[:50],
@@ -493,6 +723,8 @@ def pos_reports_view(request):
         'total_sale': total_sale,
         'total_profit': total_profit,
         'stock_variants': stock_variants,
+        'stock_valuation_items': stock_valuation_items,
+        'total_stock_cost_value': total_stock_cost_value.quantize(Decimal('0.01')),
         'stock_filter': stock_filter,
         'min_stock': min_stock_raw,
         'max_stock': max_stock_raw,
