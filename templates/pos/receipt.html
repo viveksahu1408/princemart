@@ -1,62 +1,375 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="hi">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>बिल {{ bill.bill_number }}</title>
+  <title>बिल {{ bill.bill_number }} - YP-Mart POS</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: #f3f4f6; padding: 16px; display: flex; flex-direction: column; align-items: center; }
-    .receipt { width: 100%; max-width: 340px; background: #fff; padding: 16px; border-radius: 10px; box-shadow: 0 3px 12px rgba(0,0,0,0.08); }
-    .center { text-align: center; }
-    .line { border-top: 1px dashed #9ca3af; margin: 10px 0; }
-    .row { display: flex; justify-content: space-between; font-size: 13px; margin: 5px 0; }
-    .item { margin: 8px 0; font-size: 13px; }
-    .item-top { display: flex; justify-content: space-between; font-weight: 700; }
-    .actions { display: flex; gap: 8px; margin-top: 14px; width: 100%; max-width: 340px; }
-    .btn { flex: 1; padding: 11px; border: none; border-radius: 9px; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none; font-size: 14px; }
-    .btn-print { background: #2c3e9e; color: #fff; }
-    .btn-back { background: #16a34a; color: #fff; }
+    @font-face {
+      font-family: 'POSHindiFont';
+      src: url("{% static 'fonts/NotoSans.ttf' %}") format('truetype');
+      font-display: swap;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #e5e7eb;
+      color: #111827;
+      font-family: 'POSHindiFont', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+      padding: 16px 10px 40px;
+    }
+
+    .toolbar {
+      max-width: 520px;
+      margin: 0 auto 12px;
+      background: #fff;
+      border: 1px solid #d1d5db;
+      border-radius: 12px;
+      padding: 10px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .t-btn {
+      padding: 9px 10px;
+      border: none;
+      border-radius: 9px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: none;
+      text-align: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: inherit;
+    }
+    .t-print { background: #2c3e9e; color: #fff; }
+    .t-img { background: #0f766e; color: #fff; }
+    .t-share { background: #16a34a; color: #fff; }
+    .t-back { background: #f3f4f6; color: #111827; border: 1px solid #d1d5db; }
+
+    .size-strip {
+      max-width: 520px;
+      margin: 0 auto 12px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .size-chip {
+      background: #fff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 9px;
+      padding: 7px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1f2937;
+      cursor: pointer;
+      text-align: center;
+      font-family: inherit;
+    }
+    .size-chip.active {
+      background: #1e3a8a;
+      color: #fff;
+      border-color: #1e3a8a;
+    }
+
+    /* Receipt Card (Default 3-inch / 80mm preview) */
+    .receipt-wrap {
+      margin: 0 auto;
+      width: 340px;
+      background: #fff;
+      border-radius: 16px;
+      padding: 18px 16px 20px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+      border: 1px solid #e5e7eb;
+    }
+    body.size-2 .receipt-wrap { width: 225px; padding: 12px 10px 14px; font-size: 11.5px; }
+    body.size-3 .receipt-wrap { width: 340px; padding: 18px 16px 20px; font-size: 14px; }
+    body.size-4 .receipt-wrap { width: 430px; padding: 20px 20px 24px; font-size: 15px; }
+
+    .r-date { text-align: center; font-size: 0.85em; color: #6b7280; margin-bottom: 4px; }
+    .r-title { text-align: center; font-size: 1.45em; font-weight: 800; color: #111827; margin-bottom: 12px; }
+    .hr-solid { border: none; border-top: 1px solid #d1d5db; margin: 10px 0; }
+    .hr-dashed { border: none; border-top: 1px dashed #cbd5e1; margin: 10px 0; }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 4px 8px;
+      font-size: 0.92em;
+      line-height: 1.45;
+    }
+    .meta-right { text-align: right; }
+
+    .item-row {
+      padding: 8px 0;
+      border-bottom: 1px solid #f1f5f9;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .item-row:last-child { border-bottom: none; }
+    .item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .item-name { word-break: break-word; }
+    .item-total { white-space: nowrap; font-weight: 800; }
+    .item-sub { font-size: 0.84em; color: #6b7280; margin-top: 2px; }
+
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 1.32em;
+      font-weight: 900;
+      margin-top: 8px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .thanks {
+      text-align: center;
+      color: #6b7280;
+      font-size: 0.92em;
+      margin-top: 14px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    /* Printer Chooser Modal */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 390px;
+      background: #fff;
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .printer-option {
+      width: 100%;
+      text-align: left;
+      padding: 12px;
+      border: 1.5px solid #d1d5db;
+      border-radius: 10px;
+      background: #fff;
+      margin-bottom: 8px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .printer-option:hover, .printer-option.selected {
+      border-color: #2c3e9e;
+      background: #eef2ff;
+    }
+    .printer-option b { display: block; font-size: 14px; color: #1e3a8a; }
+    .printer-option span { font-size: 12px; color: #4b5563; }
+
     @media print {
-      body { background: #fff; padding: 0; }
-      .receipt { box-shadow: none; max-width: 100%; width: 100%; padding: 4px; }
-      .actions { display: none; }
+      body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+      .toolbar, .size-strip, .modal-bg { display: none !important; }
+      .receipt-wrap {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+      body.size-2 .receipt-wrap { width: 58mm !important; padding: 2mm !important; font-size: 10px !important; }
+      body.size-3 .receipt-wrap { width: 80mm !important; padding: 3mm !important; font-size: 12px !important; }
+      body.size-4 .receipt-wrap { width: 104mm !important; padding: 4mm !important; font-size: 13px !important; }
+      @page { margin: 2mm; }
     }
   </style>
 </head>
-<body>
-  <div class="receipt">
-    <div class="center">
-      <div style="font-size:12px; color:#4b5563;">{{ bill.created_at|date:"d-m-Y H:i" }}</div>
-      <div style="font-size:18px; font-weight:800; margin-top:2px;">दुकान बिल रसीद</div>
+<body class="size-3">
+  <div class="toolbar">
+    <button type="button" class="t-btn t-print" onclick="openPrinterModal()">🖨 प्रिंट (2" / 3" / 4")</button>
+    <button type="button" class="t-btn t-img" onclick="saveReceiptImage()">🖼 इमेज सेव करें</button>
+    <button type="button" class="t-btn t-share" onclick="shareReceipt()">📲 शेयर / WhatsApp</button>
+    <a href="{% url 'pos_billing_view' %}" class="t-btn t-back">← नई बिलिंग</a>
+  </div>
+
+  <div class="size-strip">
+    <button type="button" class="size-chip" data-size="2" onclick="setPrinterSize('2')">2" Bluetooth</button>
+    <button type="button" class="size-chip active" data-size="3" onclick="setPrinterSize('3')">3" TVS Cable</button>
+    <button type="button" class="size-chip" data-size="4" onclick="setPrinterSize('4')">4" TVS Cable</button>
+  </div>
+
+  <div class="receipt-wrap" id="receiptCaptureArea">
+    <div class="r-date">{{ bill.created_at|date:"d-m-Y H:i" }}</div>
+    <div class="r-title">दुकान बिल रसीद</div>
+    <hr class="hr-solid">
+
+    <div class="meta-grid">
+      <div>बिल: <b>{{ bill.bill_number }}</b></div>
+      <div class="meta-right">{{ bill.get_payment_mode_display }}</div>
+      <div>ग्राहक: <b>{{ bill.customer_name }}</b></div>
+      <div class="meta-right">{{ bill.get_price_tier_display }}</div>
     </div>
 
-    <div class="line"></div>
-    <div class="row"><span>बिल: {{ bill.bill_number }}</span><span>{{ bill.get_payment_mode_display }}</span></div>
-    <div class="row"><span>ग्राहक: {{ bill.customer_name }}</span><span>{{ bill.get_price_tier_display }}</span></div>
-    <div class="line"></div>
+    <hr class="hr-dashed">
 
-    {% for row in items %}
-      <div class="item">
-        <div class="item-top">
-          <span>{{ forloop.counter }}. {{ row.item_name }}</span>
-          <span>₹{{ row.line_total }}</span>
+    <div>
+      {% for item in items %}
+        <div class="item-row">
+          <div class="item-top">
+            <div class="item-name">{{ forloop.counter }}. {{ item.item_name }}</div>
+            <div class="item-total">₹{{ item.line_total }}</div>
+          </div>
+          <div class="item-sub">{{ item.quantity }} × ₹{{ item.rate }}</div>
         </div>
-        <div style="color:#4b5563; font-size:12px;">{{ row.quantity }} × ₹{{ row.rate }}</div>
-      </div>
-    {% endfor %}
+      {% endfor %}
+    </div>
 
-    <div class="line"></div>
-    <div class="row" style="font-size:16px; font-weight:800;">
+    <hr class="hr-dashed">
+
+    <div class="total-row">
       <span>कुल योग</span>
       <span>₹{{ bill.total_amount }}</span>
     </div>
-    <div class="center" style="font-size:12px; color:#6b7280; margin-top:10px;">धन्यवाद! फिर पधारें।</div>
+
+    <div class="thanks">धन्यवाद! फिर पधारें।</div>
   </div>
 
-  <div class="actions">
-    <button type="button" class="btn btn-print" onclick="window.print()">🖨 बिल प्रिंट करें</button>
-    <a href="{% url 'pos_billing_view' %}" class="btn btn-back">+ नया बिल</a>
+  <!-- प्रिंटर साइज चुनने का मोडल -->
+  <div id="printerModal" class="modal-bg">
+    <div class="modal-box">
+      <div style="font-size:17px; font-weight:800; color:#1e3a8a; margin-bottom:6px;">कौन से प्रिंटर से निकालना है?</div>
+      <div style="font-size:12px; color:#6b7280; margin-bottom:12px;">कनेक्टेड प्रिंटर के हिसाब से साइज चुनें (अगली बार भी याद रहेगा):</div>
+
+      <button type="button" class="printer-option" data-opt="2" onclick="printWithSize('2')">
+        <b>2 इंच प्रिंटर (58mm — Bluetooth)</b>
+        <span>मोबाइल के Bluetooth थर्मल प्रिंटर के लिए</span>
+      </button>
+      <button type="button" class="printer-option" data-opt="3" onclick="printWithSize('3')">
+        <b>3 इंच प्रिंटर (80mm — TVS Cable)</b>
+        <span>TVS केबल प्रिंटर / सामान्य काउंटर रोल के लिए</span>
+      </button>
+      <button type="button" class="printer-option" data-opt="4" onclick="printWithSize('4')">
+        <b>4 इंच प्रिंटर (104mm — TVS Cable)</b>
+        <span>चौड़े लेबल / बड़े TVS प्रिंटर के लिए</span>
+      </button>
+
+      <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+        <button type="button" onclick="closePrinterModal()" style="padding:8px 14px; border:none; border-radius:8px; background:#e5e7eb; font-weight:700; cursor:pointer;">बंद करें</button>
+      </div>
+    </div>
   </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script>
+    const PRINTER_KEY = 'ypmart_pos_printer_size_v1';
+    let currentSize = localStorage.getItem(PRINTER_KEY) || '3';
+
+    function applySizeUI(size) {
+      currentSize = ['2', '3', '4'].includes(size) ? size : '3';
+      document.body.classList.remove('size-2', 'size-3', 'size-4');
+      document.body.classList.add('size-' + currentSize);
+
+      document.querySelectorAll('.size-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-size') === currentSize);
+      });
+      document.querySelectorAll('.printer-option').forEach(btn => {
+        btn.classList.toggle('selected', btn.getAttribute('data-opt') === currentSize);
+      });
+    }
+
+    function setPrinterSize(size) {
+      localStorage.setItem(PRINTER_KEY, size);
+      applySizeUI(size);
+    }
+
+    function openPrinterModal() {
+      applySizeUI(currentSize);
+      document.getElementById('printerModal').style.display = 'flex';
+    }
+
+    function closePrinterModal() {
+      document.getElementById('printerModal').style.display = 'none';
+    }
+
+    function printWithSize(size) {
+      setPrinterSize(size);
+      closePrinterModal();
+      setTimeout(() => window.print(), 180);
+    }
+
+    async function renderReceiptCanvas() {
+      const target = document.getElementById('receiptCaptureArea');
+      if (typeof html2canvas !== 'function') {
+        throw new Error('html2canvas load nahi hua');
+      }
+      return await html2canvas(target, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true
+      });
+    }
+
+    async function saveReceiptImage() {
+      try {
+        const canvas = await renderReceiptCanvas();
+        const link = document.createElement('a');
+        link.download = `Bill_{{ bill.bill_number }}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      } catch (e) {
+        alert('इमेज सेव नहीं हो सकी। प्रिंट डायलॉग से Save as PDF/Image कर लें।');
+      }
+    }
+
+    function buildWhatsAppText() {
+      const lines = [
+        `*दुकान बिल रसीद*`,
+        `बिल: {{ bill.bill_number }}`,
+        `ग्राहक: {{ bill.customer_name }}`,
+        `भुगतान: {{ bill.get_payment_mode_display }}`,
+        `----------------`
+      ];
+      {% for item in items %}
+      lines.push(`{{ forloop.counter }}. {{ item.item_name|escapejs }} (${{ item.quantity }} × ₹{{ item.rate }}) = ₹{{ item.line_total }}`);
+      {% endfor %}
+      lines.push(`----------------`);
+      lines.push(`*कुल योग: ₹{{ bill.total_amount }}*`);
+      lines.push(`धन्यवाद! फिर पधारें।`);
+      return lines.join('\n');
+    }
+
+    async function shareReceipt() {
+      const text = buildWhatsAppText();
+      try {
+        const canvas = await renderReceiptCanvas();
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        const file = blob ? new File([blob], `Bill_{{ bill.bill_number }}.png`, { type: 'image/png' }) : null;
+
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: 'बिल {{ bill.bill_number }}',
+            text: text,
+            files: [file]
+          });
+          return;
+        }
+      } catch (_) {}
+
+      const waUrl = 'https://wa.me/?text=' + encodeURIComponent(text);
+      window.open(waUrl, '_blank');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => applySizeUI(currentSize));
+  </script>
 </body>
 </html>
