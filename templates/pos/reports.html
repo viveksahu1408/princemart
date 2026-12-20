@@ -11,8 +11,8 @@
     .topbar h1 { font-size: 18px; font-weight: 700; }
     .logout-link { color: #fff; font-size: 12px; text-decoration: none; border: 1px solid rgba(255,255,255,0.4); padding: 4px 8px; border-radius: 6px; }
     .container { max-width: 960px; margin: 0 auto; padding: 12px; }
-    .section-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-    .sec-btn { padding: 10px 8px; border-radius: 10px; border: 1.5px solid #2c3e9e; background: #fff; color: #2c3e9e; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .section-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .sec-btn { padding: 10px 6px; border-radius: 10px; border: 1.5px solid #2c3e9e; background: #fff; color: #2c3e9e; font-weight: 700; font-size: 12px; cursor: pointer; }
     .sec-btn.active { background: #2c3e9e; color: #fff; }
     .filter-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
     .filter-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
@@ -41,7 +41,7 @@
     .nav-btn.active { color: #1e3a8a; background: #eef2ff; }
     @media print {
       body { background: #fff; padding: 0; }
-      .topbar, .section-tabs, .filter-row-4, .range-box, .btn-print-list, .bottom-nav, #reportSection, #valuationSection { display: none !important; }
+      .topbar, .section-tabs, .filter-row-4, .range-box, .btn-print-list, .bottom-nav, #reportSection, #valuationSection, #khataSection, #settleModal { display: none !important; }
       #stockSection { display: block !important; }
       .card { border: none; box-shadow: none; padding: 0; }
     }
@@ -54,14 +54,23 @@
   </div>
 
   <div class="container">
+    {% if messages %}
+      {% for message in messages %}
+        <div style="margin-bottom:10px; padding:10px 12px; border-radius:10px; font-size:13px; font-weight:700; {% if message.tags == 'error' %}background:#fef2f2; color:#991b1b; border:1px solid #fecaca;{% else %}background:#f0fdf4; color:#166534; border:1px solid #bbf7d0;{% endif %}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    {% endif %}
+
     <div class="section-tabs">
-      <button type="button" id="tabReportBtn" class="sec-btn {% if section != 'stock_list' and section != 'stock_value' %}active{% endif %}" onclick="switchSection('report')">📊 बिक्री और मुनाफा रिपोर्ट</button>
+      <button type="button" id="tabReportBtn" class="sec-btn {% if section != 'stock_list' and section != 'stock_value' and section != 'khata' %}active{% endif %}" onclick="switchSection('report')">📊 बिक्री और मुनाफा</button>
       <button type="button" id="tabStockBtn" class="sec-btn {% if section == 'stock_list' %}active{% endif %}" onclick="switchSection('stock_list')">📦 स्टॉक सूची</button>
       <button type="button" id="tabValueBtn" class="sec-btn {% if section == 'stock_value' %}active{% endif %}" onclick="switchSection('stock_value')">💰 स्टॉक मूल्य</button>
+      <button type="button" id="tabKhataBtn" class="sec-btn {% if section == 'khata' %}active{% endif %}" onclick="switchSection('khata')">📒 उधारी खाता</button>
     </div>
 
     <!-- हिस्सा 1: बिक्री और मुनाफा रिपोर्ट -->
-    <div id="reportSection" style="{% if section == 'stock_list' or section == 'stock_value' %}display:none;{% endif %}">
+    <div id="reportSection" style="{% if section == 'stock_list' or section == 'stock_value' or section == 'khata' %}display:none;{% endif %}">
       <div class="filter-row">
         <a href="?period=today&section=report" class="pill {% if period == 'today' %}active{% endif %}">आज</a>
         <a href="?period=weekly&section=report" class="pill {% if period == 'weekly' %}active{% endif %}">7 दिन</a>
@@ -160,6 +169,124 @@
         {% endfor %}
       </div>
     </div>
+
+   <!-- हिस्सा 4: उधारी / खाता रजिस्टर -->
+    <div id="khataSection" style="{% if section != 'khata' %}display:none;{% endif %}">
+      <div class="val-total-banner" style="background:#fef2f2; border-color:#fecaca;">
+        <div>
+          <div style="font-size:13px; font-weight:700; color:#991b1b;">कुल बकाया उधारी</div>
+          <div style="font-size:11px; color:#6b7280;">सभी ग्राहकों से कुल लेने वाली राशि</div>
+        </div>
+        <div class="val-total-amount" style="color:#b91c1c;">₹{{ total_khata_due }}</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">ग्राहक उधारी खाता ({{ khata_accounts|length }})</div>
+
+        <form method="get" class="range-box" style="grid-template-columns: 1fr auto;">
+          <input type="hidden" name="section" value="khata">
+          <input type="text" name="khata_q" value="{{ khata_query }}" class="input-sm" placeholder="नाम या मोबाइल नंबर से खोजें...">
+          <button type="submit" class="btn-go">खोजें</button>
+        </form>
+
+        {% for acc in khata_accounts %}
+          <div style="border:1px solid #e5e7eb; border-radius:10px; padding:12px; margin-bottom:10px; background:#fafafa;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:800; font-size:15px; color:#111827;">{{ acc.name }} • {{ acc.phone }}</div>
+                <div style="font-size:12px; color:#6b7280;">
+                  अपडेट: {{ acc.updated_at|date:"d-m-Y H:i" }} • कुल उधारी: <b>₹{{ acc.total_credit_given }}</b> • कुल जमा: <b style="color:#15803d;">₹{{ acc.total_payment_received }}</b>
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <div style="font-weight:900; font-size:16px; color:{% if acc.total_credit_balance > 0 %}#b91c1c{% else %}#15803d{% endif %};">
+                  ₹{{ acc.total_credit_balance }}
+                </div>
+                {% if acc.total_credit_balance > 0 %}
+                  <button type="button" class="btn-go" style="background:#16a34a;"
+                    data-id="{{ acc.id }}"
+                    data-name="{{ acc.name }}"
+                    data-phone="{{ acc.phone }}"
+                    data-balance="{{ acc.total_credit_balance }}"
+                    onclick="openSettleModal(this)">
+                    जमा लें
+                  </button>
+                {% endif %}
+              </div>
+            </div>
+
+            {% if acc.bill_summaries %}
+              <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap; font-size:11px;">
+                {% for bs in acc.bill_summaries %}
+                  <span style="padding:3px 8px; border-radius:999px; background:#fff; border:1px solid #e5e7eb; color:#374151;">
+                    <b>{{ bs.bill_number }}</b>: उधारी ₹{{ bs.credit }} • जमा ₹{{ bs.settled }} • <b>बाकी ₹{{ bs.due }}</b>
+                  </span>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <div style="margin-top:10px; border-top:1px dashed #d1d5db; padding-top:8px; font-size:12px;">
+              {% for entry in acc.ledger_entries.all|slice:":8" %}
+                <div style="display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:1px solid #f1f5f9;">
+                  <div>
+                    {% if entry.entry_type == 'credit' %}
+                      <span style="color:#b91c1c; font-weight:700;">उधारी चढ़ी</span>
+                    {% else %}
+                      <span style="color:#15803d; font-weight:700;">जमा हुआ</span>
+                    {% endif %}
+                    • {{ entry.note }} ({{ entry.created_at|date:"d-m-Y H:i" }})
+                  </div>
+                  <div style="font-weight:700; white-space:nowrap;">
+                    {% if entry.entry_type == 'credit' %}+{% else %}-{% endif %}₹{{ entry.amount }}
+                    <span style="color:#6b7280; font-weight:500;">(बाकी: ₹{{ entry.balance_after }})</span>
+                  </div>
+                </div>
+              {% empty %}
+                <div style="color:#6b7280;">कोई लेन-देन रिकॉर्ड नहीं है।</div>
+              {% endfor %}
+            </div>
+          </div>
+        {% empty %}
+          <div style="color:#6b7280; font-size:14px;">कोई ग्राहक खाता नहीं मिला।</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- उधारी जमा लें मोडल -->
+  <div id="settleModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); align-items:center; justify-content:center; padding:16px; z-index:60;">
+    <div style="width:100%; max-width:390px; background:#fff; border-radius:14px; padding:16px;">
+      <div style="font-size:17px; font-weight:800; color:#1e3a8a; margin-bottom:4px;">उधारी जमा लें</div>
+      <div id="settleCustomerInfo" style="font-size:13px; color:#4b5563; margin-bottom:10px;"></div>
+
+      <form method="post" onsubmit="return confirmSettlement()">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="settle_credit">
+        <input type="hidden" name="account_id" id="settleAccountId">
+
+        <div style="margin-bottom:8px;">
+          <label style="font-size:12px; font-weight:800; color:#15803d; display:block; margin-bottom:4px;">
+            जमा राशि (₹) — जितना पैसा अभी आया है
+          </label>
+          <input type="number" step="0.01" min="0.01" name="amount" id="settleAmount" class="input-sm" style="font-size:16px; font-weight:700; border-color:#16a34a;" required>
+          <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+            <button type="button" onclick="setQuickAmount(50)" style="padding:4px 10px; border:1px solid #d1d5db; border-radius:6px; background:#f9fafb; font-size:12px; font-weight:700; cursor:pointer;">₹50</button>
+            <button type="button" onclick="setQuickAmount(100)" style="padding:4px 10px; border:1px solid #d1d5db; border-radius:6px; background:#f9fafb; font-size:12px; font-weight:700; cursor:pointer;">₹100</button>
+            <button type="button" onclick="setFullBalance()" style="padding:4px 10px; border:1px solid #bbf7d0; border-radius:6px; background:#f0fdf4; color:#15803d; font-size:12px; font-weight:700; cursor:pointer;">पूरा बकाया</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">नोट (वैकल्पिक — जैसे: नकद / UPI)</label>
+          <input type="text" name="note" id="settleNote" class="input-sm" placeholder="जैसे: नकद जमा / UPI">
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" onclick="closeSettleModal()" style="padding:8px 14px; border:none; border-radius:8px; background:#e5e7eb; font-weight:700; cursor:pointer;">रद्द करें</button>
+          <button type="submit" style="padding:8px 16px; border:none; border-radius:8px; background:#16a34a; color:#fff; font-weight:700; cursor:pointer;">जमा सेव करें</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <div class="bottom-nav">
@@ -173,16 +300,20 @@
       const rep = document.getElementById('reportSection');
       const stk = document.getElementById('stockSection');
       const val = document.getElementById('valuationSection');
+      const kht = document.getElementById('khataSection');
       const b1 = document.getElementById('tabReportBtn');
       const b2 = document.getElementById('tabStockBtn');
       const b3 = document.getElementById('tabValueBtn');
+      const b4 = document.getElementById('tabKhataBtn');
 
       rep.style.display = 'none';
       stk.style.display = 'none';
       val.style.display = 'none';
+      kht.style.display = 'none';
       b1.classList.remove('active');
       b2.classList.remove('active');
       b3.classList.remove('active');
+      b4.classList.remove('active');
 
       if (sec === 'stock_list') {
         stk.style.display = 'block';
@@ -190,10 +321,58 @@
       } else if (sec === 'stock_value') {
         val.style.display = 'block';
         b3.classList.add('active');
+      } else if (sec === 'khata') {
+        kht.style.display = 'block';
+        b4.classList.add('active');
       } else {
         rep.style.display = 'block';
         b1.classList.add('active');
       }
+    }
+
+    let currentSettleBalance = 0;
+
+    function openSettleModal(btn) {
+      const id = btn.getAttribute('data-id');
+      const name = btn.getAttribute('data-name');
+      const phone = btn.getAttribute('data-phone');
+      const bal = parseFloat(btn.getAttribute('data-balance') || '0') || 0;
+
+      currentSettleBalance = bal;
+      document.getElementById('settleAccountId').value = id;
+      document.getElementById('settleCustomerInfo').innerText = `${name} (${phone}) — बकाया: ₹${bal.toFixed(2)}`;
+      document.getElementById('settleAmount').max = bal.toFixed(2);
+      document.getElementById('settleAmount').value = '';
+      document.getElementById('settleNote').value = '';
+      document.getElementById('settleModal').style.display = 'flex';
+      document.getElementById('settleAmount').focus();
+    }
+
+    function setQuickAmount(val) {
+      const amt = Math.min(val, currentSettleBalance);
+      document.getElementById('settleAmount').value = amt.toFixed(2);
+    }
+
+    function setFullBalance() {
+      document.getElementById('settleAmount').value = currentSettleBalance.toFixed(2);
+    }
+
+    function confirmSettlement() {
+      const amt = parseFloat(document.getElementById('settleAmount').value || '0');
+      if (isNaN(amt) || amt <= 0) {
+        alert('सही जमा राशि डालें!');
+        return false;
+      }
+      if (amt > currentSettleBalance) {
+        alert(`जमा राशि बकाया (₹${currentSettleBalance.toFixed(2)}) से ज़्यादा नहीं हो सकती!`);
+        return false;
+      }
+      const remaining = (currentSettleBalance - amt).toFixed(2);
+      return confirm(`₹${amt.toFixed(2)} जमा करें?\nजमा के बाद बाकी बचेगा: ₹${remaining}`);
+    }
+
+    function closeSettleModal() {
+      document.getElementById('settleModal').style.display = 'none';
     }
   </script>
 </body>

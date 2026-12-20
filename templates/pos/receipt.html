@@ -76,7 +76,6 @@
       border-color: #1e3a8a;
     }
 
-    /* Receipt Card (Default 3-inch / 80mm preview) */
     .receipt-wrap {
       margin: 0 auto;
       width: 340px;
@@ -132,6 +131,17 @@
       break-inside: avoid;
       page-break-inside: avoid;
     }
+    .pay-breakdown {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      font-size: 0.88em;
+      line-height: 1.5;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
     .thanks {
       text-align: center;
       color: #6b7280;
@@ -141,7 +151,6 @@
       page-break-inside: avoid;
     }
 
-    /* Printer Chooser Modal */
     .modal-bg {
       position: fixed;
       inset: 0;
@@ -187,6 +196,7 @@
         margin: 0 !important;
         max-width: 100% !important;
       }
+      .pay-breakdown { background: #fff !important; border: 1px dashed #6b7280 !important; }
       body.size-2 .receipt-wrap { width: 58mm !important; padding: 2mm !important; font-size: 10px !important; }
       body.size-3 .receipt-wrap { width: 80mm !important; padding: 3mm !important; font-size: 12px !important; }
       body.size-4 .receipt-wrap { width: 104mm !important; padding: 4mm !important; font-size: 13px !important; }
@@ -215,9 +225,15 @@
 
     <div class="meta-grid">
       <div>बिल: <b>{{ bill.bill_number }}</b></div>
-      <div class="meta-right">{{ bill.get_payment_mode_display }}</div>
+      <div class="meta-right">
+        {% if bill.payment_mode == 'cash' %}नकद
+        {% elif bill.payment_mode == 'online' %}ऑनलाइन / UPI
+        {% elif bill.payment_mode == 'credit' %}उधारी
+        {% elif bill.payment_mode == 'split' %}नकद + उधारी
+        {% else %}{{ bill.get_payment_mode_display }}{% endif %}
+      </div>
       <div>ग्राहक: <b>{{ bill.customer_name }}</b></div>
-      <div class="meta-right">{{ bill.get_price_tier_display }}</div>
+      <div class="meta-right">{% if bill.customer_phone %}मो.: <b>{{ bill.customer_phone }}</b>{% endif %}</div>
     </div>
 
     <hr class="hr-dashed">
@@ -241,6 +257,16 @@
       <span>₹{{ bill.total_amount }}</span>
     </div>
 
+    {% if bill.payment_mode == 'split' %}
+      <div class="pay-breakdown">
+        <div>नकद दिया: <b>₹{{ bill.paid_amount }}</b> &nbsp;|&nbsp; उधारी बाकी: <b>₹{{ bill.credit_amount }}</b></div>
+      </div>
+    {% elif bill.payment_mode == 'credit' %}
+      <div class="pay-breakdown">
+        <div>पूरा बिल उधारी: <b>₹{{ bill.credit_amount }}</b></div>
+      </div>
+    {% endif %}
+
     <div class="thanks">धन्यवाद! फिर पधारें।</div>
   </div>
 
@@ -252,7 +278,7 @@
 
       <button type="button" class="printer-option" data-opt="2" onclick="printWithSize('2')">
         <b>2 इंच प्रिंटर (58mm — Bluetooth)</b>
-        <span>मोबाइल के Bluetooth थर्मल प्रिंटर के लिए</span>
+        <span>मोबाइल के Bluetooth थर्मल प्रिंटर के लिए (न आए तो इमेज/शेयर करें)</span>
       </button>
       <button type="button" class="printer-option" data-opt="3" onclick="printWithSize('3')">
         <b>3 इंच प्रिंटर (80mm — TVS Cable)</b>
@@ -335,8 +361,11 @@
       const lines = [
         `*दुकान बिल रसीद*`,
         `बिल: {{ bill.bill_number }}`,
-        `ग्राहक: {{ bill.customer_name }}`,
-        `भुगतान: {{ bill.get_payment_mode_display }}`,
+        `ग्राहक: {{ bill.customer_name }}{% if bill.customer_phone %} ({{ bill.customer_phone }}){% endif %}`,
+        {% if bill.payment_mode == 'split' %}`भुगतान: नकद ₹{{ bill.paid_amount }} + उधारी ₹{{ bill.credit_amount }}`,
+        {% elif bill.payment_mode == 'credit' %}`भुगतान: पूरी उधारी ₹{{ bill.credit_amount }}`,
+        {% elif bill.payment_mode == 'online' %}`भुगतान: ऑनलाइन / UPI`,
+        {% else %}`भुगतान: नकद`,{% endif %}
         `----------------`
       ];
       {% for item in items %}
@@ -373,3 +402,4 @@
   </script>
 </body>
 </html>
+

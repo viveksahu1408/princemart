@@ -282,6 +282,19 @@ class POSBill(models.Model):
         ('cash', 'नकद (Cash)'),
         ('online', 'ऑनलाइन / UPI'),
     )
+    customer_phone = models.CharField(max_length=20, blank=True, default='', db_index=True)
+    payment_mode = models.CharField(
+    max_length=20,
+    choices=[
+        ('cash', 'नकद (Cash)'),
+        ('online', 'ऑनलाइन / UPI'),
+        ('credit', 'पूरी उधारी (Credit)'),
+        ('split', 'आधा नकद + आधी उधारी'),
+    ],
+    default='cash',
+)
+    paid_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    credit_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
 
     bill_number = models.CharField(max_length=30, unique=True)
     customer_name = models.CharField(max_length=120, blank=True, default='सामान्य ग्राहक')
@@ -315,3 +328,38 @@ class POSBillItem(models.Model):
 
     def __str__(self):
         return f"{self.item_name} x {self.quantity}"[cite: 1]
+
+class CustomerAccount(models.Model):
+    name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=20, unique=True, db_index=True)
+    total_credit_balance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-total_credit_balance', 'name']
+
+    def __str__(self):
+        return f"{self.name} ({self.phone}) - ₹{self.total_credit_balance}"
+
+
+class CreditLedger(models.Model):
+    ENTRY_CHOICES = [
+        ('credit', 'उधारी चढ़ी'),
+        ('payment', 'जमा / भुगतान'),
+    ]
+
+    customer = models.ForeignKey(CustomerAccount, on_delete=models.CASCADE, related_name='ledger_entries')
+    bill = models.ForeignKey('POSBill', on_delete=models.SET_NULL, null=True, blank=True, related_name='ledger_entries')
+    entry_type = models.CharField(max_length=16, choices=ENTRY_CHOICES)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    balance_after = models.DecimalField(max_digits=12, decimal_places=2)
+    note = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f"{self.customer.phone} | {self.entry_type} | ₹{self.amount}"
+    

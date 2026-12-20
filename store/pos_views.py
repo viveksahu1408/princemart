@@ -16,8 +16,16 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from django.db.models import Q, F
 from django.shortcuts import render, redirect, get_object_or_404
-
-from .models import Category, POSBill, POSBillItem, Product, ProductVariant, ShopRole
+from .models import (
+    Category,
+    CustomerAccount,
+    CreditLedger,
+    POSBill,
+    POSBillItem,
+    Product,
+    ProductVariant,
+    ShopRole,
+)
 
 
 def is_pos_owner(user):
@@ -142,12 +150,16 @@ def pos_complete_bill_api(request):
 
     cart_items = payload.get('items', [])
     customer_name = (payload.get('customer_name') or '').strip() or 'सामान्य ग्राहक'
+    raw_phone = (payload.get('customer_phone') or '').strip()
+    phone_digits = ''.join(ch for ch in raw_phone if ch.isdigit())
+    customer_phone = phone_digits[-10:] if len(phone_digits) >= 10 else phone_digits
+
     price_tier = payload.get('price_tier', 'normal')
     if price_tier not in ('normal', 'a_level'):
         price_tier = 'normal'
 
     payment_mode = payload.get('payment_mode', 'cash')
-    if payment_mode not in ('cash', 'online'):
+    if payment_mode not in ('cash', 'online', 'credit', 'split'):
         payment_mode = 'cash'
 
     if not cart_items:
@@ -160,6 +172,7 @@ def pos_complete_bill_api(request):
             bill = POSBill.objects.create(
                 bill_number=bill_no,
                 customer_name=customer_name,
+                customer_phone=customer_phone,
                 price_tier=price_tier,
                 payment_mode=payment_mode,
                 created_by=request.user,
@@ -243,20 +256,68 @@ def pos_complete_bill_api(request):
                 total_amount += line_total
                 total_profit += item_profit
 
-            bill.total_amount = total_amount.quantize(Decimal('0.01'))
-            bill.total_profit = total_profit.quantize(Decimal('0.01'))
-            bill.save(update_fields=['total_amount', 'total_profit'])
+            total_amount = total_amount.quantize(Decimal('0.01'))
+            total_profit = total_profit.quantize(Decimal('0.01'))
+
+            if payment_mode in ('cash', 'online'):
+                paid_amount = total_amount
+                credit_amount = Decimal('0.00')
+            elif payment_mode == 'credit':
+                paid_amount = Decimal('0.00')
+                credit_amount = total_amount
+            else:
+                paid_amount = Decimal(str(payload.get('paid_amount', '0'))).quantize(Decimal('0.01'))
+                credit_amount = Decimal(str(payload.get('credit_amount', '0'))).quantize(Decimal('0.01'))
+                if paid_amount < 0 or credit_amount < 0:
+                    raise ValueError('भुगतान या उधारी की राशि negative नहीं हो सकती!')
+                if (paid_amount + credit_amount) != total_amount:
+                    raise ValueError(
+                        f'नकद (₹{paid_amount}) + उधारी (₹{credit_amount}) कुल बिल (₹{total_amount}) के बराबर होना चाहिए!'
+                    )
+
+            if credit_amount > Decimal('0.00'):
+                if not customer_phone:
+                    raise ValueError('उधारी चढ़ाने के लिए ग्राहक का मोबाइल नंबर ज़रूरी है!')
+
+                account, created = CustomerAccount.objects.select_for_update().get_or_create(
+                    phone=customer_phone,
+                    defaults={
+                        'name': customer_name,
+                        'total_credit_balance': Decimal('0.00'),
+                    },
+                )
+                if not created and customer_name != 'सामान्य ग्राहक' and account.name != customer_name:
+                    account.name = customer_name
+
+                account.total_credit_balance = (account.total_credit_balance + credit_amount).quantize(Decimal('0.01'))
+                account.save(update_fields=['name', 'total_credit_balance', 'updated_at'])
+
+                CreditLedger.objects.create(
+                    customer=account,
+                    bill=bill,
+                    entry_type='credit',
+                    amount=credit_amount,
+                    balance_after=account.total_credit_balance,
+                    note=f'बिल {bill_no} से उधारी',
+                )
+
+            bill.total_amount = total_amount
+            bill.total_profit = total_profit
+            bill.paid_amount = paid_amount
+            bill.credit_amount = credit_amount
+            bill.save(update_fields=['total_amount', 'total_profit', 'paid_amount', 'credit_amount'])
 
         return JsonResponse({
             'status': 'success',
             'bill_id': bill.id,
             'bill_number': bill.bill_number,
             'total_amount': float(bill.total_amount),
+            'paid_amount': float(bill.paid_amount),
+            'credit_amount': float(bill.credit_amount),
             'low_stock_alerts': triggered_alerts,
         })
     except (InvalidOperation, ValueError) as exc:
-        return JsonResponse({'status': 'error', 'message': f'गलत संख्या: {exc}'}, status=400)
-
+        return JsonResponse({'status': 'error', 'message': str(exc)}, status=400)
     
 
 @login_required(login_url='pos_login_view')
@@ -650,18 +711,54 @@ def pos_stock_view(request):
         context
     )
 
-
 @login_required(login_url='pos_login_view')
 def pos_reports_view(request):
     if not is_pos_owner(request.user):
         messages.error(request, 'रिपोर्ट केवल मालिक (Owner) ही देख सकते हैं!')
         return redirect('pos_billing_view')
 
+    if request.method == 'POST' and request.POST.get('action') == 'settle_credit':
+        account_id = request.POST.get('account_id')
+        note = (request.POST.get('note') or '').strip() or 'नकद/UPI जमा'
+        try:
+            pay_amount = Decimal(str(request.POST.get('amount') or '0')).quantize(Decimal('0.01'))
+            if pay_amount <= Decimal('0.00'):
+                raise ValueError('जमा राशि 0 से अधिक होनी चाहिए!')
+
+            with transaction.atomic():
+                account = get_object_or_404(CustomerAccount.objects.select_for_update(), id=account_id)
+                if pay_amount > account.total_credit_balance:
+                    raise ValueError(
+                        f'जमा राशि (₹{pay_amount}) बकाया उधारी (₹{account.total_credit_balance}) से अधिक नहीं हो सकती!'
+                    )
+
+                account.total_credit_balance = (account.total_credit_balance - pay_amount).quantize(Decimal('0.01'))
+                account.save(update_fields=['total_credit_balance', 'updated_at'])
+
+                CreditLedger.objects.create(
+                    customer=account,
+                    bill=None,
+                    entry_type='payment',
+                    amount=pay_amount,
+                    balance_after=account.total_credit_balance,
+                    note=note,
+                )
+
+            messages.success(
+                request,
+                f'{account.name} ({account.phone}) से ₹{pay_amount} जमा हो गया! नया बकाया: ₹{account.total_credit_balance}'
+            )
+        except (InvalidOperation, ValueError) as exc:
+            messages.error(request, str(exc))
+
+        return redirect('/pos/reports/?section=khata')
+
     period = request.GET.get('period', 'today')
     section = request.GET.get('section', 'report')
     stock_filter = request.GET.get('stock_filter', 'all')
     min_stock_raw = request.GET.get('min_stock', '').strip()
     max_stock_raw = request.GET.get('max_stock', '').strip()
+    khata_query = (request.GET.get('khata_q') or '').strip()
 
     now = timezone.localtime()
     bills = POSBill.objects.all().order_by('-created_at')
@@ -704,16 +801,60 @@ def pos_reports_view(request):
 
     stock_valuation_items = []
     total_stock_cost_value = Decimal('0.00')
-
     for sv in stock_variants:
         unit_cost = Decimal(str(sv.cost_price or sv.product.cost_price or 0)).quantize(Decimal('0.01'))
         stock_qty = int(sv.stock_quantity or 0)
         line_cost_value = (Decimal(str(stock_qty)) * unit_cost).quantize(Decimal('0.01'))
         total_stock_cost_value += line_cost_value
-
         sv.unit_cost = unit_cost
         sv.line_cost_value = line_cost_value
         stock_valuation_items.append(sv)
+
+    accounts_qs = CustomerAccount.objects.prefetch_related('ledger_entries').order_by('-total_credit_balance', 'name')
+    if khata_query:
+        digits = ''.join(ch for ch in khata_query if ch.isdigit())
+        q_filter = Q(name__icontains=khata_query) | Q(phone__icontains=khata_query)
+        if digits:
+            q_filter = q_filter | Q(phone__endswith=digits[-10:])
+        accounts_qs = accounts_qs.filter(q_filter)
+
+    khata_accounts = list(accounts_qs)
+    for acc in khata_accounts:
+        credit_bills = (
+            POSBill.objects.filter(customer_phone=acc.phone, credit_amount__gt=Decimal('0.00'))
+            .order_by('-created_at')[:10]
+        )
+        paid_total = sum(
+            (Decimal(str(e.amount or 0)) for e in acc.ledger_entries.all() if e.entry_type == 'payment'),
+            Decimal('0.00'),
+        ).quantize(Decimal('0.01'))
+        credit_total = sum(
+            (Decimal(str(e.amount or 0)) for e in acc.ledger_entries.all() if e.entry_type == 'credit'),
+            Decimal('0.00'),
+        ).quantize(Decimal('0.01'))
+
+        remaining_paid_pool = paid_total
+        summaries = []
+        for b in reversed(list(credit_bills)):
+            b_credit = Decimal(str(b.credit_amount or 0)).quantize(Decimal('0.01'))
+            settled_for_bill = min(b_credit, remaining_paid_pool).quantize(Decimal('0.01'))
+            remaining_paid_pool = max(Decimal('0.00'), remaining_paid_pool - settled_for_bill).quantize(Decimal('0.01'))
+            due_for_bill = max(Decimal('0.00'), b_credit - settled_for_bill).quantize(Decimal('0.01'))
+            summaries.append({
+                'bill_number': b.bill_number,
+                'credit': b_credit,
+                'settled': settled_for_bill,
+                'due': due_for_bill,
+            })
+
+        acc.bill_summaries = list(reversed(summaries))
+        acc.total_credit_given = credit_total
+        acc.total_payment_received = paid_total
+
+    total_khata_due = sum(
+        (Decimal(str(a.total_credit_balance or 0)) for a in CustomerAccount.objects.all()),
+        Decimal('0.00')
+    ).quantize(Decimal('0.01'))
 
     context = {
         'is_owner': True,
@@ -728,9 +869,11 @@ def pos_reports_view(request):
         'stock_filter': stock_filter,
         'min_stock': min_stock_raw,
         'max_stock': max_stock_raw,
+        'khata_accounts': khata_accounts,
+        'khata_query': khata_query,
+        'total_khata_due': total_khata_due,
     }
     return render(request, 'pos/reports.html', context)
-
 
 @login_required(login_url='pos_login_view')
 def pos_receipt_view(request, bill_id):
@@ -742,3 +885,26 @@ def pos_receipt_view(request, bill_id):
     }
     return render(request, 'pos/receipt.html', context)
 
+@login_required(login_url='pos_login_view')
+def pos_customer_credit_api(request):
+    raw_phone = (request.GET.get('phone') or '').strip()
+    digits = ''.join(ch for ch in raw_phone if ch.isdigit())
+    if len(digits) < 6:
+        return JsonResponse({'status': 'ok', 'balance': 0, 'name': '', 'open_bills': 0})
+
+    account = CustomerAccount.objects.filter(phone__endswith=digits[-10:]).first()
+    if not account:
+        return JsonResponse({'status': 'ok', 'balance': 0, 'name': '', 'open_bills': 0})
+
+    open_bills = POSBill.objects.filter(
+        customer_phone__endswith=digits[-10:],
+        credit_amount__gt=Decimal('0.00'),
+    ).count()
+
+    return JsonResponse({
+        'status': 'ok',
+        'balance': float(account.total_credit_balance or Decimal('0.00')),
+        'name': account.name,
+        'phone': account.phone,
+        'open_bills': open_bills,
+    })
