@@ -887,24 +887,51 @@ def pos_receipt_view(request, bill_id):
 
 @login_required(login_url='pos_login_view')
 def pos_customer_credit_api(request):
-    raw_phone = (request.GET.get('phone') or '').strip()
-    digits = ''.join(ch for ch in raw_phone if ch.isdigit())
-    if len(digits) < 6:
-        return JsonResponse({'status': 'ok', 'balance': 0, 'name': '', 'open_bills': 0})
+    raw_q = (request.GET.get('q') or request.GET.get('phone') or '').strip()
+    digits = ''.join(ch for ch in raw_q if ch.isdigit())
 
-    account = CustomerAccount.objects.filter(phone__endswith=digits[-10:]).first()
-    if not account:
-        return JsonResponse({'status': 'ok', 'balance': 0, 'name': '', 'open_bills': 0})
+    if len(raw_q) < 2 and len(digits) < 3:
+        return JsonResponse({'status': 'ok', 'balance': 0, 'name': '', 'open_bills': 0, 'matches': []})
 
-    open_bills = POSBill.objects.filter(
-        customer_phone__endswith=digits[-10:],
-        credit_amount__gt=Decimal('0.00'),
-    ).count()
+    q_filter = Q()
+    if raw_q:
+        q_filter |= Q(name__icontains=raw_q) | Q(phone__icontains=raw_q)
+    if len(digits) >= 3:
+        q_filter |= Q(phone__endswith=digits[-10:]) if len(digits) >= 10 else Q(phone__icontains=digits)
 
+    accounts = list(
+        CustomerAccount.objects.filter(q_filter)
+        .order_by('-total_credit_balance', 'name')[:6]
+    )
+
+    if not accounts:
+        return JsonResponse({'status': 'ok', 'balance': 0, 'name': '', 'open_bills': 0, 'matches': []})
+
+    matches = []
+    for acc in accounts:
+        phone_tail = ''.join(ch for ch in (acc.phone or '') if ch.isdigit())[-10:]
+        open_bills = (
+            POSBill.objects.filter(
+                customer_phone__endswith=phone_tail,
+                credit_amount__gt=Decimal('0.00'),
+            ).count()
+            if phone_tail
+            else 0
+        )
+        matches.append({
+            'id': acc.id,
+            'name': acc.name,
+            'phone': acc.phone,
+            'balance': float(acc.total_credit_balance or Decimal('0.00')),
+            'open_bills': open_bills,
+        })
+
+    primary = matches[0]
     return JsonResponse({
         'status': 'ok',
-        'balance': float(account.total_credit_balance or Decimal('0.00')),
-        'name': account.name,
-        'phone': account.phone,
-        'open_bills': open_bills,
+        'balance': primary['balance'],
+        'name': primary['name'],
+        'phone': primary['phone'],
+        'open_bills': primary['open_bills'],
+        'matches': matches,
     })

@@ -130,9 +130,16 @@
   <div class="checkout-bar">
     <div class="checkout-inner">
       <div class="cust-row">
-        <div class="grid-2">
-          <input type="text" id="custName" class="input-sm" placeholder="ग्राहक का नाम (वैकल्पिक)">
-          <input type="tel" id="custPhone" class="input-sm" placeholder="मोबाइल नंबर (वैकल्पिक)" maxlength="15" oninput="lookupCustomerCredit()">
+        <div class="grid-2" style="position:relative;">
+          <div style="position:relative;">
+            <input type="text" id="custName" class="input-sm" placeholder="ग्राहक का नाम (वैकल्पिक)" autocomplete="off" oninput="lookupCustomerByName()">
+            <div id="custNameSuggestions" style="display:none; position:absolute; left:0; right:0; bottom:100%; margin-bottom:4px; background:#fff; border:1.5px solid #2c3e9e; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,0.14); max-height:190px; overflow-y:auto; z-index:40;"></div>
+          </div>
+
+          <div style="position:relative;">
+            <input type="tel" id="custPhone" class="input-sm" placeholder="मोबाइल नंबर (वैकल्पिक)" maxlength="15" autocomplete="off" oninput="lookupCustomerCredit()">
+            <div id="custPhoneSuggestions" style="display:none; position:absolute; left:0; right:0; bottom:100%; margin-bottom:4px; background:#fff; border:1.5px solid #2c3e9e; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,0.14); max-height:190px; overflow-y:auto; z-index:40;"></div>
+          </div>
         </div>
 
         <div id="custCreditBanner" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:9px; padding:7px 10px; font-size:12px; font-weight:700;">
@@ -853,6 +860,147 @@
       restoreCartState();
       renderCart();
     });
+
+    let nameLookupTimer = null;
+
+    function renderCustomerSuggestions(matches, targetBoxId = 'custNameSuggestions') {
+      const box = document.getElementById(targetBoxId);
+      if (!box) return;
+      if (!matches || !matches.length) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+
+      box.innerHTML = matches.map((m, i) => {
+        const bal = Number(m.balance || 0);
+        const balColor = bal > 0 ? '#b91c1c' : '#15803d';
+        const balText = bal > 0 ? `बाकी: ₹${bal.toFixed(2)}` : 'कोई उधारी नहीं';
+        return `
+          <div onclick="selectCustomerSuggestion('${targetBoxId}', ${i})"
+               style="padding:8px 10px; border-bottom:1px solid #f1f5f9; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <div style="font-size:13px; font-weight:800; color:#111827;">${m.name}</div>
+              <div style="font-size:11px; color:#6b7280;">${m.phone || 'नंबर नहीं'}</div>
+            </div>
+            <div style="font-size:12px; font-weight:800; color:${balColor}; white-space:nowrap;">${balText}</div>
+          </div>
+        `;
+      }).join('');
+
+      box._matches = matches;
+      box.style.display = 'block';
+    }
+
+    function selectCustomerSuggestion(targetBoxId, index) {
+      const box = document.getElementById(targetBoxId);
+      const m = box && box._matches && box._matches[index];
+      if (!m) return;
+
+      document.getElementById('custName').value = m.name || '';
+      document.getElementById('custPhone').value = m.phone || '';
+      document.getElementById('custNameSuggestions').style.display = 'none';
+      document.getElementById('custPhoneSuggestions').style.display = 'none';
+
+      const banner = document.getElementById('custCreditBanner');
+      const bal = Number(m.balance || 0);
+      if (bal > 0) {
+        document.getElementById('custCreditAmount').innerText = `₹${bal.toFixed(2)}`;
+        document.getElementById('custCreditName').innerText = m.name || m.phone;
+        banner.style.display = 'block';
+      } else {
+        banner.style.display = 'none';
+      }
+
+      saveCartState();
+    }
+
+    function lookupCustomerByName() {
+      clearTimeout(nameLookupTimer);
+      const q = (document.getElementById('custName').value || '').trim();
+      const nameBox = document.getElementById('custNameSuggestions');
+      const phoneBox = document.getElementById('custPhoneSuggestions');
+      phoneBox.style.display = 'none';
+      saveCartState();
+
+      if (q.length < 2) {
+        nameBox.style.display = 'none';
+        return;
+      }
+
+      nameLookupTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`{% url 'pos_customer_credit_api' %}?q=${encodeURIComponent(q)}`);
+          const data = await res.json();
+          if (data.status === 'ok') {
+            renderCustomerSuggestions(data.matches || [], 'custNameSuggestions');
+          }
+        } catch (_) {
+          nameBox.style.display = 'none';
+        }
+      }, 220);
+    }
+
+    function lookupCustomerCredit() {
+      clearTimeout(creditLookupTimer);
+      const phone = (document.getElementById('custPhone').value || '').trim();
+      const digits = phone.replace(/\D/g, '');
+      const banner = document.getElementById('custCreditBanner');
+      const phoneBox = document.getElementById('custPhoneSuggestions');
+      document.getElementById('custNameSuggestions').style.display = 'none';
+      saveCartState();
+
+      if (digits.length < 3) {
+        banner.style.display = 'none';
+        phoneBox.style.display = 'none';
+        return;
+      }
+
+      creditLookupTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`{% url 'pos_customer_credit_api' %}?phone=${encodeURIComponent(digits)}`);
+          const data = await res.json();
+          if (data.status === 'ok') {
+            renderCustomerSuggestions(data.matches || [], 'custPhoneSuggestions');
+
+            const exact = (data.matches || []).find(
+              m => (m.phone || '').replace(/\D/g, '').endsWith(digits.slice(-10))
+            );
+            const bal = exact ? Number(exact.balance || 0) : Number(data.balance || 0);
+            if (exact && bal > 0) {
+              document.getElementById('custCreditAmount').innerText = `₹${bal.toFixed(2)}`;
+              document.getElementById('custCreditName').innerText = exact.name || phone;
+              banner.style.display = 'block';
+            } else if (digits.length >= 10 && bal > 0) {
+              document.getElementById('custCreditAmount').innerText = `₹${bal.toFixed(2)}`;
+              document.getElementById('custCreditName').innerText = data.name || phone;
+              banner.style.display = 'block';
+            } else {
+              banner.style.display = 'none';
+            }
+          }
+        } catch (_) {
+          banner.style.display = 'none';
+          phoneBox.style.display = 'none';
+        }
+      }, 220);
+    }
+
+    document.addEventListener('click', (e) => {
+      const nameBox = document.getElementById('custNameSuggestions');
+      const phoneBox = document.getElementById('custPhoneSuggestions');
+      const nameInput = document.getElementById('custName');
+      const phoneInput = document.getElementById('custPhone');
+      if (nameBox && nameInput && !nameBox.contains(e.target) && e.target !== nameInput) {
+        nameBox.style.display = 'none';
+      }
+      if (phoneBox && phoneInput && !phoneBox.contains(e.target) && e.target !== phoneInput) {
+        phoneBox.style.display = 'none';
+      }
+    });
+
+
+
   </script>
 </body>
 </html>

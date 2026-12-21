@@ -206,9 +206,9 @@
 </head>
 <body class="size-3">
   <div class="toolbar">
-    <button type="button" class="t-btn t-print" onclick="openPrinterModal()">🖨 प्रिंट (2" / 3" / 4")</button>
-    <button type="button" class="t-btn t-img" onclick="saveReceiptImage()">🖼 इमेज सेव करें</button>
-    <button type="button" class="t-btn t-share" onclick="shareReceipt()">📲 शेयर / WhatsApp</button>
+    <button type="button" class="t-btn t-print" onclick="quickPrint()">🖨 प्रिंट (<span id="printSizeLabel">3"</span>)</button>
+    <button type="button" class="t-btn t-img" onclick="openPrinterModal()">⚙️ प्रिंटर साइज बदलें</button>
+    <button type="button" class="t-btn t-share" onclick="shareReceipt()">📲 शेयर / Bluetooth</button>
     <a href="{% url 'pos_billing_view' %}" class="t-btn t-back">← नई बिलिंग</a>
   </div>
 
@@ -298,12 +298,16 @@
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script>
     const PRINTER_KEY = 'ypmart_pos_printer_size_v1';
-    let currentSize = localStorage.getItem(PRINTER_KEY) || '3';
+    const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    let currentSize = localStorage.getItem(PRINTER_KEY) || (isMobileDevice ? '2' : '4');
 
     function applySizeUI(size) {
-      currentSize = ['2', '3', '4'].includes(size) ? size : '3';
+      currentSize = ['2', '3', '4'].includes(size) ? size : (isMobileDevice ? '2' : '4');
       document.body.classList.remove('size-2', 'size-3', 'size-4');
       document.body.classList.add('size-' + currentSize);
+
+      const lbl = document.getElementById('printSizeLabel');
+      if (lbl) lbl.innerText = currentSize + '"';
 
       document.querySelectorAll('.size-chip').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-size') === currentSize);
@@ -317,6 +321,17 @@
       localStorage.setItem(PRINTER_KEY, size);
       applySizeUI(size);
     }
+
+    function quickPrint() {
+      applySizeUI(currentSize);
+      if (isMobileDevice && currentSize === '2') {
+        // Mobile + 2" Bluetooth: RawBT installed hai to seedha print, warna share/PNG bhi option hai
+        window.print();
+      } else {
+        window.print();
+      }
+    }
+    
 
     function openPrinterModal() {
       applySizeUI(currentSize);
