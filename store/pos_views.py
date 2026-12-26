@@ -29,6 +29,7 @@ from .models import (
 import csv
 from django.http import HttpResponse  
 from datetime import datetime
+from django.db.models import Case, IntegerField, Q, Value, When, F
 
 def is_pos_owner(user):
     if not user.is_authenticated:
@@ -670,7 +671,18 @@ def pos_stock_view(request):
             Q(product__name__icontains=q) |
             Q(barcode__icontains=q) |
             Q(weight_or_size__icontains=q)
-        )
+        ).annotate(
+            search_rank=Case(
+                When(quick_code__iexact=q, then=Value(0)),
+                When(quick_code__istartswith=q, then=Value(1)),
+                When(barcode__iexact=q, then=Value(2)),
+                When(product__name__istartswith=q, then=Value(3)),
+                default=Value(4),
+                output_field=IntegerField(),
+            )
+        ).order_by('search_rank', 'quick_code', 'product__name', 'id')
+    else:
+        variants = variants.order_by('product__name', 'id')
 
     # Low stock products
     low_stock_variants = ProductVariant.objects.select_related(
@@ -1095,7 +1107,7 @@ def pos_reports_view(request):
 
 
 
-    
+
 
 @login_required(login_url='pos_login_view')
 def pos_receipt_view(request, bill_id):
