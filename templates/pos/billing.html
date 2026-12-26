@@ -147,6 +147,7 @@
         </div>
 
         <select id="payMode" class="input-sm" onchange="toggleSplitFields()">
+          <option value="">-- पेमेंट मोड चुनें --</option>
           <option value="cash">नकद (Cash)</option>
           <option value="online">ऑनलाइन / UPI</option>
           <option value="credit">पूरी उधारी (Credit)</option>
@@ -288,14 +289,45 @@
     let camStream = null;
     let scanTimer = null;
     let creditLookupTimer = null;
+    let nameLookupTimer = null;
 
     const scanInput = document.getElementById('scanInput');
     const resultsDiv = document.getElementById('searchResults');
 
-    const CART_STORAGE_KEY = 'ypmart_pos_active_cart_v1';
+    const CART_STORAGE_KEY = 'ypmart_pos_active_cart_v2';
 
     function getCartTotal() {
       return +cart.reduce((sum, item) => sum + Number(item.line_total || 0), 0).toFixed(2);
+    }
+
+    function isPaymentReady() {
+      if (!cart.length) return false;
+      const mode = document.getElementById('payMode').value;
+      if (!mode) return false;
+
+      const total = getCartTotal();
+      const phone = (document.getElementById('custPhone').value || '').trim();
+
+      if (mode === 'cash' || mode === 'online') {
+        return total > 0;
+      }
+      if (mode === 'credit') {
+        return total > 0 && phone.length >= 6;
+      }
+      if (mode === 'split') {
+        const paid = parseFloat(document.getElementById('paidAmountInput').value || '0');
+        const cred = parseFloat(document.getElementById('creditAmountInput').value || '0');
+        if (!phone || phone.length < 6) return false;
+        if (isNaN(paid) || isNaN(cred) || paid < 0 || cred < 0) return false;
+        return +(paid + cred).toFixed(2) === total;
+      }
+      return false;
+    }
+
+    function updateCompleteBtnState() {
+      const btn = document.getElementById('completeBtn');
+      if (!btn || btn.innerText === 'सेव हो रहा है...') return;
+      btn.disabled = !isPaymentReady();
     }
 
     function saveCartState() {
@@ -305,7 +337,7 @@
           tier: currentTier,
           custName: document.getElementById('custName').value || '',
           custPhone: document.getElementById('custPhone').value || '',
-          payMode: document.getElementById('payMode').value || 'cash',
+          payMode: document.getElementById('payMode').value || '',
           paidAmount: document.getElementById('paidAmountInput').value || '',
           creditAmount: document.getElementById('creditAmountInput').value || ''
         };
@@ -317,10 +349,17 @@
 
     function restoreCartState() {
       try {
+        localStorage.removeItem('ypmart_pos_active_cart_v1');
         const raw = localStorage.getItem(CART_STORAGE_KEY);
-        if (!raw) return;
+        if (!raw) {
+          document.getElementById('payMode').value = '';
+          return;
+        }
         const parsed = JSON.parse(raw);
-        if (!parsed || !Array.isArray(parsed.cart)) return;
+        if (!parsed || !Array.isArray(parsed.cart)) {
+          document.getElementById('payMode').value = '';
+          return;
+        }
 
         cart = parsed.cart;
 
@@ -335,10 +374,13 @@
         }
         if (typeof parsed.custPhone === 'string') {
           document.getElementById('custPhone').value = parsed.custPhone;
-          if (parsed.custPhone.trim().length >= 6) lookupCustomerCredit();
+          if (parsed.custPhone.trim().length >= 3) lookupCustomerCredit();
         }
-        if (['cash', 'online', 'credit', 'split'].includes(parsed.payMode)) {
-          document.getElementById('payMode').value = parsed.payMode;
+        const savedMode = parsed.payMode || '';
+        if (['', 'cash', 'online', 'credit', 'split'].includes(savedMode)) {
+          document.getElementById('payMode').value = savedMode;
+        } else {
+          document.getElementById('payMode').value = '';
         }
         if (typeof parsed.paidAmount === 'string') {
           document.getElementById('paidAmountInput').value = parsed.paidAmount;
@@ -350,12 +392,14 @@
       } catch (error) {
         console.warn('Cart restore failed:', error);
         clearSavedCart();
+        document.getElementById('payMode').value = '';
       }
     }
 
     function clearSavedCart() {
       try {
         localStorage.removeItem(CART_STORAGE_KEY);
+        localStorage.removeItem('ypmart_pos_active_cart_v1');
       } catch (error) {
         console.warn('Cart clear failed:', error);
       }
@@ -651,6 +695,7 @@
         splitBox.style.display = 'none';
       }
       saveCartState();
+      updateCompleteBtnState();
     }
 
     function syncSplitFromPaid() {
@@ -659,6 +704,7 @@
       if (isNaN(paid) || paid < 0) return;
       document.getElementById('creditAmountInput').value = Math.max(0, +(total - paid).toFixed(2)).toFixed(2);
       saveCartState();
+      updateCompleteBtnState();
     }
 
     function syncSplitFromCredit() {
@@ -667,44 +713,18 @@
       if (isNaN(cred) || cred < 0) return;
       document.getElementById('paidAmountInput').value = Math.max(0, +(total - cred).toFixed(2)).toFixed(2);
       saveCartState();
-    }
-
-    function lookupCustomerCredit() {
-      clearTimeout(creditLookupTimer);
-      const phone = (document.getElementById('custPhone').value || '').trim();
-      const banner = document.getElementById('custCreditBanner');
-      saveCartState();
-      if (phone.length < 6) {
-        banner.style.display = 'none';
-        return;
-      }
-      creditLookupTimer = setTimeout(async () => {
-        try {
-          const res = await fetch(`{% url 'pos_customer_credit_api' %}?phone=${encodeURIComponent(phone)}`);
-          const data = await res.json();
-          if (data.status === 'ok' && Number(data.balance) > 0) {
-            document.getElementById('custCreditAmount').innerText = `₹${Number(data.balance).toFixed(2)}`;
-            document.getElementById('custCreditName').innerText = data.name || phone;
-            banner.style.display = 'block';
-          } else {
-            banner.style.display = 'none';
-          }
-        } catch (_) {
-          banner.style.display = 'none';
-        }
-      }, 250);
+      updateCompleteBtnState();
     }
 
     function renderCart() {
       const container = document.getElementById('cartContainer');
       const totalEl = document.getElementById('grandTotal');
-      const btn = document.getElementById('completeBtn');
 
       if (!cart.length) {
         container.innerHTML = '<div class="empty-msg">बिल खाली है। शॉर्टकट कोड, नाम या बारकोड से आइटम जोड़ें!</div>';
         totalEl.innerText = '0.00';
-        btn.disabled = true;
         saveCartState();
+        updateCompleteBtnState();
         return;
       }
 
@@ -732,12 +752,17 @@
       }).join('');
 
       totalEl.innerText = grand.toFixed(2);
-      btn.disabled = false;
       saveCartState();
+      updateCompleteBtnState();
     }
 
     async function completeBill() {
       if (!cart.length) return;
+
+      if (!isPaymentReady()) {
+        updateCompleteBtnState();
+        return alert('कृपया पहले पेमेंट मोड (नकद / ऑनलाइन / उधारी / Split) और ज़रूरी विवरण भरें!');
+      }
 
       const total = getCartTotal();
       const paymentMode = document.getElementById('payMode').value;
@@ -793,7 +818,7 @@
           cart = [];
           document.getElementById('custName').value = '';
           document.getElementById('custPhone').value = '';
-          document.getElementById('payMode').value = 'cash';
+          document.getElementById('payMode').value = '';
           document.getElementById('paidAmountInput').value = '';
           document.getElementById('creditAmountInput').value = '';
           document.getElementById('custCreditBanner').style.display = 'none';
@@ -803,14 +828,14 @@
           window.location.href = `/pos/receipt/${data.bill_id}/`;
         } else {
           alert(data.message || 'बिल सेव नहीं हो पाया!');
-          btn.disabled = false;
           btn.innerText = '✓ बिल पूरा करें';
+          updateCompleteBtnState();
         }
       } catch (err) {
         console.error(err);
         alert('नेटवर्क की समस्या आई!');
-        btn.disabled = false;
         btn.innerText = '✓ बिल पूरा करें';
+        updateCompleteBtnState();
       }
     }
 
@@ -854,14 +879,6 @@
         camStream = null;
       }
     }
-
-    document.getElementById('custName').addEventListener('input', saveCartState);
-    window.addEventListener('DOMContentLoaded', () => {
-      restoreCartState();
-      renderCart();
-    });
-
-    let nameLookupTimer = null;
 
     function renderCustomerSuggestions(matches, targetBoxId = 'custNameSuggestions') {
       const box = document.getElementById(targetBoxId);
@@ -913,6 +930,7 @@
       }
 
       saveCartState();
+      updateCompleteBtnState();
     }
 
     function lookupCustomerByName() {
@@ -949,6 +967,7 @@
       const phoneBox = document.getElementById('custPhoneSuggestions');
       document.getElementById('custNameSuggestions').style.display = 'none';
       saveCartState();
+      updateCompleteBtnState();
 
       if (digits.length < 3) {
         banner.style.display = 'none';
@@ -999,8 +1018,20 @@
       }
     });
 
+    document.getElementById('custName').addEventListener('input', saveCartState);
+    document.getElementById('payMode').addEventListener('change', () => {
+      toggleSplitFields();
+      updateCompleteBtnState();
+    });
+    document.getElementById('custPhone').addEventListener('input', updateCompleteBtnState);
+    document.getElementById('paidAmountInput').addEventListener('input', updateCompleteBtnState);
+    document.getElementById('creditAmountInput').addEventListener('input', updateCompleteBtnState);
 
-
+    window.addEventListener('DOMContentLoaded', () => {
+      restoreCartState();
+      renderCart();
+      updateCompleteBtnState();
+    });
   </script>
 </body>
 </html>

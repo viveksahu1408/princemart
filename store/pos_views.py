@@ -26,7 +26,9 @@ from .models import (
     ProductVariant,
     ShopRole,
 )
-
+import csv
+from django.http import HttpResponse  
+from datetime import datetime
 
 def is_pos_owner(user):
     if not user.is_authenticated:
@@ -664,9 +666,9 @@ def pos_stock_view(request):
 
     if q:
         variants = variants.filter(
+            Q(quick_code__icontains=q) |
             Q(product__name__icontains=q) |
             Q(barcode__icontains=q) |
-            Q(quick_code__icontains=q) |
             Q(weight_or_size__icontains=q)
         )
 
@@ -711,66 +713,280 @@ def pos_stock_view(request):
         context
     )
 
+
+
+
 @login_required(login_url='pos_login_view')
 def pos_reports_view(request):
     if not is_pos_owner(request.user):
         messages.error(request, 'रिपोर्ट केवल मालिक (Owner) ही देख सकते हैं!')
         return redirect('pos_billing_view')
 
-    if request.method == 'POST' and request.POST.get('action') == 'settle_credit':
-        account_id = request.POST.get('account_id')
-        note = (request.POST.get('note') or '').strip() or 'नकद/UPI जमा'
-        try:
-            pay_amount = Decimal(str(request.POST.get('amount') or '0')).quantize(Decimal('0.01'))
-            if pay_amount <= Decimal('0.00'):
-                raise ValueError('जमा राशि 0 से अधिक होनी चाहिए!')
+    def _normalize_phone(raw_phone):
+        digits = ''.join(ch for ch in (raw_phone or '') if ch.isdigit())
+        return digits[-10:] if len(digits) >= 10 else digits
 
-            with transaction.atomic():
-                account = get_object_or_404(CustomerAccount.objects.select_for_update(), id=account_id)
-                if pay_amount > account.total_credit_balance:
-                    raise ValueError(
-                        f'जमा राशि (₹{pay_amount}) बकाया उधारी (₹{account.total_credit_balance}) से अधिक नहीं हो सकती!'
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'settle_credit':
+            account_id = request.POST.get('account_id')
+            note = (request.POST.get('note') or '').strip() or 'नकद/UPI जमा'
+            try:
+                pay_amount = Decimal(str(request.POST.get('amount') or '0')).quantize(Decimal('0.01'))
+                if pay_amount <= Decimal('0.00'):
+                    raise ValueError('जमा राशि 0 से अधिक होनी चाहिए!')
+
+                with transaction.atomic():
+                    account = get_object_or_404(CustomerAccount.objects.select_for_update(), id=account_id)
+                    if pay_amount > account.total_credit_balance:
+                        raise ValueError(
+                            f'जमा राशि (₹{pay_amount}) बकाया उधारी (₹{account.total_credit_balance}) से अधिक नहीं हो सकती!'
+                        )
+
+                    account.total_credit_balance = (account.total_credit_balance - pay_amount).quantize(Decimal('0.01'))
+                    account.save(update_fields=['total_credit_balance', 'updated_at'])
+
+                    CreditLedger.objects.create(
+                        customer=account,
+                        bill=None,
+                        entry_type='payment',
+                        amount=pay_amount,
+                        balance_after=account.total_credit_balance,
+                        note=note,
                     )
 
-                account.total_credit_balance = (account.total_credit_balance - pay_amount).quantize(Decimal('0.01'))
-                account.save(update_fields=['total_credit_balance', 'updated_at'])
-
-                CreditLedger.objects.create(
-                    customer=account,
-                    bill=None,
-                    entry_type='payment',
-                    amount=pay_amount,
-                    balance_after=account.total_credit_balance,
-                    note=note,
+                messages.success(
+                    request,
+                    f'{account.name} ({account.phone}) से ₹{pay_amount} जमा हो गया! नया बकाया: ₹{account.total_credit_balance}'
                 )
+            except (InvalidOperation, ValueError) as exc:
+                messages.error(request, str(exc))
 
-            messages.success(
-                request,
-                f'{account.name} ({account.phone}) से ₹{pay_amount} जमा हो गया! नया बकाया: ₹{account.total_credit_balance}'
-            )
-        except (InvalidOperation, ValueError) as exc:
-            messages.error(request, str(exc))
+            return redirect('/pos/reports/?section=khata')
 
-        return redirect('/pos/reports/?section=khata')
+        if action == 'add_khata_account':
+            name = (request.POST.get('name') or '').strip()
+            phone = _normalize_phone(request.POST.get('phone'))
+            opening_raw = (request.POST.get('opening_balance') or '0').strip()
+            note = (request.POST.get('note') or '').strip() or 'शुरुआती उधारी खाता'
+            try:
+                if not name:
+                    raise ValueError('ग्राहक का नाम ज़रूरी है!')
+                if len(phone) < 10:
+                    raise ValueError('सही 10 अंकों का मोबाइल नंबर डालें!')
+                opening = Decimal(opening_raw or '0').quantize(Decimal('0.01'))
+                if opening < Decimal('0.00'):
+                    raise ValueError('शुरुआती बकाया माइनस में नहीं हो सकता!')
 
-    period = request.GET.get('period', 'today')
+                with transaction.atomic():
+                    account, created = CustomerAccount.objects.select_for_update().get_or_create(
+                        phone=phone,
+                        defaults={'name': name, 'total_credit_balance': opening},
+                    )
+                    if not created:
+                        account.name = name
+                        if opening > Decimal('0.00'):
+                            account.total_credit_balance = (account.total_credit_balance + opening).quantize(Decimal('0.01'))
+                            account.save(update_fields=['name', 'total_credit_balance', 'updated_at'])
+                            CreditLedger.objects.create(
+                                customer=account,
+                                bill=None,
+                                entry_type='credit',
+                                amount=opening,
+                                balance_after=account.total_credit_balance,
+                                note=note,
+                            )
+                        else:
+                            account.save(update_fields=['name', 'updated_at'])
+                    elif opening > Decimal('0.00'):
+                        CreditLedger.objects.create(
+                            customer=account,
+                            bill=None,
+                            entry_type='credit',
+                            amount=opening,
+                            balance_after=account.total_credit_balance,
+                            note=note,
+                        )
+
+                messages.success(request, f'{account.name} ({account.phone}) का खाता सेव हो गया!')
+            except (InvalidOperation, ValueError) as exc:
+                messages.error(request, str(exc))
+
+            return redirect('/pos/reports/?section=khata')
+
+        if action == 'add_khata_credit':
+            account_id = request.POST.get('account_id')
+            note = (request.POST.get('note') or '').strip() or 'मैन्युअल उधारी जोड़ी गई'
+            try:
+                add_amount = Decimal(str(request.POST.get('amount') or '0')).quantize(Decimal('0.01'))
+                if add_amount <= Decimal('0.00'):
+                    raise ValueError('उधारी राशि 0 से अधिक होनी चाहिए!')
+
+                with transaction.atomic():
+                    account = get_object_or_404(CustomerAccount.objects.select_for_update(), id=account_id)
+                    account.total_credit_balance = (account.total_credit_balance + add_amount).quantize(Decimal('0.01'))
+                    account.save(update_fields=['total_credit_balance', 'updated_at'])
+
+                    CreditLedger.objects.create(
+                        customer=account,
+                        bill=None,
+                        entry_type='credit',
+                        amount=add_amount,
+                        balance_after=account.total_credit_balance,
+                        note=note,
+                    )
+
+                messages.success(
+                    request,
+                    f'{account.name} के खाते में ₹{add_amount} उधारी जुड़ गई! नया बकाया: ₹{account.total_credit_balance}'
+                )
+            except (InvalidOperation, ValueError) as exc:
+                messages.error(request, str(exc))
+
+            return redirect('/pos/reports/?section=khata')
+
+        if action == 'edit_khata_account':
+            account_id = request.POST.get('account_id')
+            name = (request.POST.get('name') or '').strip()
+            phone = _normalize_phone(request.POST.get('phone'))
+            note = (request.POST.get('note') or '').strip() or 'बकाया एडिट किया गया'
+            try:
+                if not name:
+                    raise ValueError('ग्राहक का नाम ज़रूरी है!')
+                if len(phone) < 10:
+                    raise ValueError('सही 10 अंकों का मोबाइल नंबर डालें!')
+                new_balance = Decimal(str(request.POST.get('balance') or '0')).quantize(Decimal('0.01'))
+                if new_balance < Decimal('0.00'):
+                    raise ValueError('बकाया राशि माइनस में नहीं हो सकती!')
+
+                with transaction.atomic():
+                    account = get_object_or_404(CustomerAccount.objects.select_for_update(), id=account_id)
+                    old_balance = account.total_credit_balance
+                    conflict = CustomerAccount.objects.filter(phone=phone).exclude(id=account.id).exists()
+                    if conflict:
+                        raise ValueError(f'मोबाइल नंबर {phone} पहले से दूसरे खाते में दर्ज है!')
+
+                    account.name = name
+                    account.phone = phone
+                    account.total_credit_balance = new_balance
+                    account.save(update_fields=['name', 'phone', 'total_credit_balance', 'updated_at'])
+
+                    diff = (new_balance - old_balance).quantize(Decimal('0.01'))
+                    if diff != Decimal('0.00'):
+                        CreditLedger.objects.create(
+                            customer=account,
+                            bill=None,
+                            entry_type='credit' if diff > 0 else 'payment',
+                            amount=abs(diff),
+                            balance_after=new_balance,
+                            note=f'{note} (₹{old_balance} → ₹{new_balance})',
+                        )
+
+                messages.success(request, f'{account.name} का खाता अपडेट हो गया!')
+            except (InvalidOperation, ValueError) as exc:
+                messages.error(request, str(exc))
+
+            return redirect('/pos/reports/?section=khata')
+
+        if action == 'delete_khata_account':
+            account_id = request.POST.get('account_id')
+            with transaction.atomic():
+                account = get_object_or_404(CustomerAccount.objects.select_for_update(), id=account_id)
+                label = f'{account.name} ({account.phone})'
+                account.delete()
+            messages.success(request, f'{label} का खाता डिलीट कर दिया गया।')
+            return redirect('/pos/reports/?section=khata')
+
+        if action == 'import_khata_csv':
+            upload = request.FILES.get('khata_file')
+            if not upload:
+                messages.error(request, 'कृपया CSV या Excel (.xlsx) फ़ाइल चुनें!')
+                return redirect('/pos/reports/?section=khata')
+
+            rows = []
+            filename = (upload.name or '').lower()
+            try:
+                if filename.endswith('.xlsx'):
+                    import openpyxl
+                    wb = openpyxl.load_workbook(upload, data_only=True)
+                    ws = wb.active
+                    for r in ws.iter_rows(values_only=True):
+                        if r and any(cell is not None and str(cell).strip() != '' for cell in r):
+                            rows.append([str(c).strip() if c is not None else '' for c in r])
+                else:
+                    content = upload.read().decode('utf-8-sig', errors='ignore')
+                    reader = csv.reader(io.StringIO(content))
+                    for r in reader:
+                        if r and any(cell.strip() for cell in r):
+                            rows.append([cell.strip() for cell in r])
+
+                if not rows:
+                    raise ValueError('फ़ाइल खाली है!')
+
+                first_lower = [c.lower() for c in rows[0]]
+                if any(k in first_lower[0] for k in ['name', 'नाम', 'customer']):
+                    rows = rows[1:]
+
+                imported_count = 0
+                with transaction.atomic():
+                    for r in rows:
+                        if len(r) < 2:
+                            continue
+                        name = r[0].strip()
+                        phone = _normalize_phone(r[1])
+                        bal_raw = r[2] if len(r) > 2 and r[2] != '' else '0'
+                        note = r[3] if len(r) > 3 and r[3] != '' else 'Bulk Import'
+                        if not name or len(phone) < 10:
+                            continue
+
+                        bal = Decimal(bal_raw).quantize(Decimal('0.01'))
+                        if bal < Decimal('0.00'):
+                            bal = Decimal('0.00')
+
+                        account, created = CustomerAccount.objects.select_for_update().get_or_create(
+                            phone=phone,
+                            defaults={'name': name, 'total_credit_balance': bal},
+                        )
+                        if not created:
+                            account.name = name
+                            if bal > Decimal('0.00'):
+                                account.total_credit_balance = (account.total_credit_balance + bal).quantize(Decimal('0.01'))
+                                account.save(update_fields=['name', 'total_credit_balance', 'updated_at'])
+                                CreditLedger.objects.create(
+                                    customer=account,
+                                    bill=None,
+                                    entry_type='credit',
+                                    amount=bal,
+                                    balance_after=account.total_credit_balance,
+                                    note=note,
+                                )
+                            else:
+                                account.save(update_fields=['name', 'updated_at'])
+                        elif bal > Decimal('0.00'):
+                            CreditLedger.objects.create(
+                                customer=account,
+                                bill=None,
+                                entry_type='credit',
+                                amount=bal,
+                                balance_after=account.total_credit_balance,
+                                note=note,
+                            )
+                        imported_count += 1
+
+                messages.success(request, f'{imported_count} ग्राहक खाते सफलतापूर्वक इम्पोर्ट हो गए!')
+            except Exception as exc:
+                messages.error(request, f'इम्पोर्ट में समस्या: {exc}')
+
+            return redirect('/pos/reports/?section=khata')
+
     section = request.GET.get('section', 'report')
     stock_filter = request.GET.get('stock_filter', 'all')
     min_stock_raw = request.GET.get('min_stock', '').strip()
     max_stock_raw = request.GET.get('max_stock', '').strip()
     khata_query = (request.GET.get('khata_q') or '').strip()
 
-    now = timezone.localtime()
-    bills = POSBill.objects.all().order_by('-created_at')
-
-    if period == 'today':
-        bills = bills.filter(created_at__date=now.date())
-    elif period == 'weekly':
-        bills = bills.filter(created_at__date__gte=(now.date() - timedelta(days=7)))
-    elif period == 'monthly':
-        bills = bills.filter(created_at__year=now.year, created_at__month=now.month)
-    elif period == 'yearly':
-        bills = bills.filter(created_at__year=now.year)
+    bills, period, from_date_raw, to_date_raw, bill_q = _get_filtered_bills(request)
 
     agg = bills.aggregate(
         total_sale=Sum('total_amount'),
@@ -790,9 +1006,7 @@ def pos_reports_view(request):
         if max_stock_raw != '':
             stock_variants = stock_variants.filter(stock_quantity__lte=int(float(max_stock_raw)))
         if min_stock_raw == '' and max_stock_raw == '':
-            if stock_filter == '3':
-                stock_variants = stock_variants.filter(stock_quantity__lte=3)
-            elif stock_filter == '5':
+            if stock_filter == '5':
                 stock_variants = stock_variants.filter(stock_quantity__lte=5)
             elif stock_filter == '10':
                 stock_variants = stock_variants.filter(stock_quantity__lte=10)
@@ -860,6 +1074,9 @@ def pos_reports_view(request):
         'is_owner': True,
         'bills': bills[:50],
         'period': period,
+        'from_date': from_date_raw,
+        'to_date': to_date_raw,
+        'bill_q': bill_q,
         'section': section,
         'total_sale': total_sale,
         'total_profit': total_profit,
@@ -874,6 +1091,11 @@ def pos_reports_view(request):
         'total_khata_due': total_khata_due,
     }
     return render(request, 'pos/reports.html', context)
+
+
+
+
+    
 
 @login_required(login_url='pos_login_view')
 def pos_receipt_view(request, bill_id):
@@ -935,3 +1157,91 @@ def pos_customer_credit_api(request):
         'open_bills': primary['open_bills'],
         'matches': matches,
     })
+
+def _get_filtered_bills(request):
+    period = request.GET.get('period', 'today')
+    from_date_raw = (request.GET.get('from_date') or '').strip()
+    to_date_raw = (request.GET.get('to_date') or '').strip()
+    bill_q = (request.GET.get('bill_q') or '').strip()
+
+    now = timezone.localtime()
+    bills = POSBill.objects.all().order_by('-created_at')
+
+    from_date = None
+    to_date = None
+    try:
+        if from_date_raw:
+            from_date = datetime.strptime(from_date_raw, '%Y-%m-%d').date()
+        if to_date_raw:
+            to_date = datetime.strptime(to_date_raw, '%Y-%m-%d').date()
+    except ValueError:
+        from_date = None
+        to_date = None
+
+    if from_date or to_date:
+        if from_date:
+            bills = bills.filter(created_at__date__gte=from_date)
+        if to_date:
+            bills = bills.filter(created_at__date__lte=to_date)
+        period = 'custom'
+    else:
+        if period == 'today':
+            bills = bills.filter(created_at__date=now.date())
+        elif period == 'weekly':
+            bills = bills.filter(created_at__date__gte=(now.date() - timedelta(days=7)))
+        elif period == 'monthly':
+            bills = bills.filter(created_at__year=now.year, created_at__month=now.month)
+        elif period == 'yearly':
+            bills = bills.filter(created_at__year=now.year)
+
+    if bill_q:
+        digits = ''.join(ch for ch in bill_q if ch.isdigit())
+        q_filter = (
+            Q(customer_name__icontains=bill_q)
+            | Q(customer_phone__icontains=bill_q)
+            | Q(bill_number__icontains=bill_q)
+        )
+        if digits:
+            q_filter = q_filter | Q(customer_phone__endswith=digits[-10:])
+        bills = bills.filter(q_filter)
+
+    return bills, period, from_date_raw, to_date_raw, bill_q
+
+
+@login_required(login_url='pos_login_view')
+def pos_reports_export_view(request):
+    if not is_pos_owner(request.user):
+        messages.error(request, 'रिपोर्ट केवल मालिक (Owner) ही डाउनलोड कर सकते हैं!')
+        return redirect('pos_billing_view')
+
+    bills, period, from_date_raw, to_date_raw, bill_q = _get_filtered_bills(request)
+
+    filename = f"ypmart_sales_report_{period}"
+    if from_date_raw or to_date_raw:
+        filename = f"ypmart_sales_{from_date_raw or 'start'}_to_{to_date_raw or 'end'}"
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition'] = f'attachment; filename="{filename}.csv"'
+
+    writer = csv.writer(response)
+    writer.writerow([
+        'Bill Number', 'Date & Time', 'Customer Name', 'Phone',
+        'Tier', 'Payment Mode', 'Total Amount', 'Paid Amount',
+        'Credit Amount', 'Profit'
+    ])
+
+    for b in bills:
+        writer.writerow([
+            b.bill_number,
+            timezone.localtime(b.created_at).strftime('%d-%m-%Y %H:%M'),
+            b.customer_name or '',
+            b.customer_phone or '',
+            b.get_price_tier_display(),
+            b.get_payment_mode_display(),
+            b.total_amount,
+            b.paid_amount,
+            b.credit_amount,
+            b.total_profit,
+        ])
+
+    return response

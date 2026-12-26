@@ -10,5 +10,7 @@ urlpatterns = [
     path('pos/reports/', pos_views.pos_reports_view, name='pos_reports_view'),
     path('pos/receipt/<int:bill_id>/', pos_views.pos_receipt_view, name='pos_receipt_view'),
     path('customer-credit/', pos_views.pos_customer_credit_api, name='pos_customer_credit_api'),
+    path('pos/reports/export/', pos_views.pos_reports_export_view, name='pos_reports_export_view'),
+
 
 ]

@@ -14,8 +14,9 @@
     .section-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
     .sec-btn { padding: 10px 6px; border-radius: 10px; border: 1.5px solid #2c3e9e; background: #fff; color: #2c3e9e; font-weight: 700; font-size: 12px; cursor: pointer; }
     .sec-btn.active { background: #2c3e9e; color: #fff; }
-    .filter-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
-    .filter-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+    .filter-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+    .filter-row-3 { display: grid; grid-template-columns: repeat(1, 1fr); gap: 6px; margin-bottom: 12px; }
+    .sales-filter-form { display: grid; grid-template-columns: 1fr 1fr 1.3fr auto auto; gap: 6px; margin-bottom: 12px; }
     .pill { text-align: center; padding: 8px; border-radius: 9px; background: #fff; border: 1px solid #d1d5db; text-decoration: none; color: #111827; font-size: 13px; font-weight: 700; }
     .pill.active { background: #2c3e9e; color: #fff; border-color: #2c3e9e; }
     .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
@@ -25,23 +26,33 @@
     .sum-val { font-size: 22px; font-weight: 800; margin-top: 4px; }
     .card { background: #fff; border-radius: 12px; padding: 14px; border: 1px solid #e5e7eb; margin-bottom: 12px; }
     .card-title { font-size: 16px; font-weight: 700; color: #1e3a8a; margin-bottom: 10px; }
-    .bill-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
+    .bill-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f1f5f9; gap: 8px; }
     .bill-row:last-child { border-bottom: none; }
-    .print-btn { text-decoration: none; background: #eff6ff; color: #1d4ed8; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+    .print-btn { text-decoration: none; background: #eff6ff; color: #1d4ed8; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; display: inline-block; margin-top: 4px; }
     .range-box { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-bottom: 10px; }
-    .input-sm { padding: 8px 10px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 13px; width: 100%; }
-    .btn-go { padding: 8px 14px; border: none; border-radius: 8px; background: #2c3e9e; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .khata-tools-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .input-sm { padding: 8px 10px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 13px; width: 100%; background: #fff; }
+    .btn-go { padding: 8px 12px; border: none; border-radius: 8px; background: #2c3e9e; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
+    .btn-export { padding: 8px 12px; border: none; border-radius: 8px; background: #15803d; color: #fff; font-weight: 700; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; cursor: pointer; }
     .btn-print-list { width: 100%; padding: 10px; border: none; border-radius: 10px; background: #ea580c; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: 10px; }
     .stock-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
     .stock-row:last-child { border-bottom: none; }
     .val-total-banner { background: #eef2ff; border: 1.5px solid #c7d2fe; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .val-total-amount { font-size: 21px; font-weight: 800; color: #1e3a8a; }
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); align-items: center; justify-content: center; padding: 16px; z-index: 60; }
+    .modal-card { width: 100%; max-width: 390px; background: #fff; border-radius: 14px; padding: 16px; }
     .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; height: 58px; background: #fff; border-top: 1px solid #e5e7eb; display: grid; grid-template-columns: repeat(3, 1fr); z-index: 25; }
     .nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; color: #4b5563; font-size: 12px; font-weight: 700; gap: 2px; }
     .nav-btn.active { color: #1e3a8a; background: #eef2ff; }
+    @media (max-width: 680px) {
+      .section-tabs { grid-template-columns: repeat(2, 1fr); }
+      .sales-filter-form { grid-template-columns: 1fr 1fr; }
+      .sales-filter-form input[name="bill_q"] { grid-column: 1 / -1; }
+      .khata-tools-grid { grid-template-columns: 1fr; }
+    }
     @media print {
       body { background: #fff; padding: 0; }
-      .topbar, .section-tabs, .filter-row-4, .range-box, .btn-print-list, .bottom-nav, #reportSection, #valuationSection, #khataSection, #settleModal { display: none !important; }
+      .topbar, .section-tabs, .filter-row-3, .range-box, .btn-print-list, .bottom-nav, #reportSection, #valuationSection, #khataSection, .modal-bg { display: none !important; }
       #stockSection { display: block !important; }
       .card { border: none; box-shadow: none; padding: 0; }
     }
@@ -72,12 +83,24 @@
     <!-- हिस्सा 1: बिक्री और मुनाफा रिपोर्ट -->
     <div id="reportSection" style="{% if section == 'stock_list' or section == 'stock_value' or section == 'khata' %}display:none;{% endif %}">
       <div class="filter-row">
-        <a href="?period=today&section=report" class="pill {% if period == 'today' %}active{% endif %}">आज</a>
-        <a href="?period=weekly&section=report" class="pill {% if period == 'weekly' %}active{% endif %}">7 दिन</a>
-        <a href="?period=monthly&section=report" class="pill {% if period == 'monthly' %}active{% endif %}">महीना</a>
-        <a href="?period=yearly&section=report" class="pill {% if period == 'yearly' %}active{% endif %}">साल</a>
-        <a href="?period=all&section=report" class="pill {% if period == 'all' %}active{% endif %}">सभी</a>
+        <a href="?period=today&section=report&bill_q={{ bill_q|urlencode }}" class="pill {% if period == 'today' %}active{% endif %}">आज</a>
+        <a href="?period=weekly&section=report&bill_q={{ bill_q|urlencode }}" class="pill {% if period == 'weekly' %}active{% endif %}">7 दिन</a>
+        <a href="?period=monthly&section=report&bill_q={{ bill_q|urlencode }}" class="pill {% if period == 'monthly' %}active{% endif %}">महीना</a>
+        <a href="?period=yearly&section=report&bill_q={{ bill_q|urlencode }}" class="pill {% if period == 'yearly' %}active{% endif %}">साल</a>
+        <a href="?period=all&section=report&bill_q={{ bill_q|urlencode }}" class="pill {% if period == 'all' %}active{% endif %}">सभी</a>
       </div>
+
+      <form method="get" class="sales-filter-form">
+        <input type="hidden" name="section" value="report">
+        <input type="date" name="from_date" value="{{ from_date }}" class="input-sm" title="शुरुआती तारीख">
+        <input type="date" name="to_date" value="{{ to_date }}" class="input-sm" title="आखिरी तारीख">
+        <input type="text" name="bill_q" value="{{ bill_q }}" class="input-sm" placeholder="नाम, मोबाइल या बिल नंबर...">
+        <button type="submit" class="btn-go">खोजें</button>
+        <a href="{% url 'pos_reports_export_view' %}?period={{ period }}&from_date={{ from_date }}&to_date={{ to_date }}&bill_q={{ bill_q|urlencode }}"
+           class="btn-export">
+          📥 Excel/CSV
+        </a>
+      </form>
 
       <div class="summary-grid">
         <div class="sum-box sale-box">
@@ -97,7 +120,7 @@
             <div>
               <div style="font-weight:700;">{{ bill.bill_number }} • {{ bill.customer_name }} ({{ bill.get_price_tier_display }} • {{ bill.get_payment_mode_display }})</div>
               <div style="font-size:12px; color:#6b7280;">
-                {{ bill.created_at|date:"d-m-Y H:i" }} • मुनाफा: <span style="color:#15803d; font-weight:700;">₹{{ bill.total_profit }}</span>
+                {{ bill.created_at|date:"d-m-Y H:i" }}{% if bill.customer_phone %} • {{ bill.customer_phone }}{% endif %} • मुनाफा: <span style="color:#15803d; font-weight:700;">₹{{ bill.total_profit }}</span>
               </div>
             </div>
             <div style="text-align:right;">
@@ -116,10 +139,9 @@
       <div class="card">
         <div class="card-title">उपलब्ध स्टॉक सूची ({{ stock_variants|length }} आइटम)</div>
 
-        <div class="filter-row-4">
-          <a href="?section=stock_list&stock_filter=3" class="pill {% if stock_filter == '3' and not min_stock and not max_stock %}active{% endif %}">0 - 3</a>
-          <a href="?section=stock_list&stock_filter=5" class="pill {% if stock_filter == '5' and not min_stock and not max_stock %}active{% endif %}">0 - 5</a>
-          <a href="?section=stock_list&stock_filter=10" class="pill {% if stock_filter == '10' and not min_stock and not max_stock %}active{% endif %}">0 - 10</a>
+        <div class="filter-row-3">
+          <!-- <a href="?section=stock_list&stock_filter=5" class="pill {% if stock_filter == '5' and not min_stock and not max_stock %}active{% endif %}">0 - 5</a>
+          <a href="?section=stock_list&stock_filter=10" class="pill {% if stock_filter == '10' and not min_stock and not max_stock %}active{% endif %}">0 - 10</a> -->
           <a href="?section=stock_list&stock_filter=all" class="pill {% if stock_filter == 'all' and not min_stock and not max_stock %}active{% endif %}">सभी</a>
         </div>
 
@@ -170,7 +192,7 @@
       </div>
     </div>
 
-   <!-- हिस्सा 4: उधारी / खाता रजिस्टर -->
+    <!-- हिस्सा 4: उधारी / खाता रजिस्टर -->
     <div id="khataSection" style="{% if section != 'khata' %}display:none;{% endif %}">
       <div class="val-total-banner" style="background:#fef2f2; border-color:#fecaca;">
         <div>
@@ -189,6 +211,34 @@
           <button type="submit" class="btn-go">खोजें</button>
         </form>
 
+        <div class="khata-tools-grid">
+          <form method="post" style="border:1px solid #e5e7eb; border-radius:10px; padding:10px; background:#f8fafc;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_khata_account">
+            <div style="font-size:13px; font-weight:800; color:#1e3a8a; margin-bottom:6px;">+ नया ग्राहक खाता</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+              <input type="text" name="name" class="input-sm" placeholder="नाम *" required>
+              <input type="tel" name="phone" class="input-sm" placeholder="मोबाइल (10 अंक) *" required>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1.3fr auto; gap:6px;">
+              <input type="number" step="0.01" min="0" name="opening_balance" class="input-sm" placeholder="शुरुआती बाकी ₹">
+              <input type="text" name="note" class="input-sm" placeholder="नोट (वैकल्पिक)">
+              <button type="submit" class="btn-go">जोड़ें</button>
+            </div>
+          </form>
+
+          <form method="post" enctype="multipart/form-data" style="border:1px solid #e5e7eb; border-radius:10px; padding:10px; background:#f8fafc;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="import_khata_csv">
+            <div style="font-size:13px; font-weight:800; color:#15803d; margin-bottom:6px;">📤 Bulk CSV / Excel Upload</div>
+            <input type="file" name="khata_file" accept=".csv,.xlsx" class="input-sm" style="margin-bottom:6px;" required>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <span style="font-size:11px; color:#6b7280;">Format: Name, Phone, Balance, Note</span>
+              <button type="submit" class="btn-export">अपलोड</button>
+            </div>
+          </form>
+        </div>
+
         {% for acc in khata_accounts %}
           <div style="border:1px solid #e5e7eb; border-radius:10px; padding:12px; margin-bottom:10px; background:#fafafa;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -198,10 +248,18 @@
                   अपडेट: {{ acc.updated_at|date:"d-m-Y H:i" }} • कुल उधारी: <b>₹{{ acc.total_credit_given }}</b> • कुल जमा: <b style="color:#15803d;">₹{{ acc.total_payment_received }}</b>
                 </div>
               </div>
-              <div style="display:flex; align-items:center; gap:8px;">
-                <div style="font-weight:900; font-size:16px; color:{% if acc.total_credit_balance > 0 %}#b91c1c{% else %}#15803d{% endif %};">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <div style="font-weight:900; font-size:16px; color:{% if acc.total_credit_balance > 0 %}#b91c1c{% else %}#15803d{% endif %}; margin-right:4px;">
                   ₹{{ acc.total_credit_balance }}
                 </div>
+                <button type="button" class="btn-go" style="background:#dc2626;"
+                  data-id="{{ acc.id }}"
+                  data-name="{{ acc.name }}"
+                  data-phone="{{ acc.phone }}"
+                  data-balance="{{ acc.total_credit_balance }}"
+                  onclick="openAddCreditModal(this)">
+                  + उधारी
+                </button>
                 {% if acc.total_credit_balance > 0 %}
                   <button type="button" class="btn-go" style="background:#16a34a;"
                     data-id="{{ acc.id }}"
@@ -212,6 +270,20 @@
                     जमा लें
                   </button>
                 {% endif %}
+                <button type="button" class="btn-go" style="background:#4b5563;"
+                  data-id="{{ acc.id }}"
+                  data-name="{{ acc.name }}"
+                  data-phone="{{ acc.phone }}"
+                  data-balance="{{ acc.total_credit_balance }}"
+                  onclick="openEditKhataModal(this)">
+                  ✏️
+                </button>
+                <form method="post" style="display:inline;" onsubmit="return confirm('{{ acc.name }} का खाता डिलीट करें?');">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="delete_khata_account">
+                  <input type="hidden" name="account_id" value="{{ acc.id }}">
+                  <button type="submit" class="btn-go" style="background:#991b1b;">🗑️</button>
+                </form>
               </div>
             </div>
 
@@ -254,8 +326,8 @@
   </div>
 
   <!-- उधारी जमा लें मोडल -->
-  <div id="settleModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); align-items:center; justify-content:center; padding:16px; z-index:60;">
-    <div style="width:100%; max-width:390px; background:#fff; border-radius:14px; padding:16px;">
+  <div id="settleModal" class="modal-bg">
+    <div class="modal-card">
       <div style="font-size:17px; font-weight:800; color:#1e3a8a; margin-bottom:4px;">उधारी जमा लें</div>
       <div id="settleCustomerInfo" style="font-size:13px; color:#4b5563; margin-bottom:10px;"></div>
 
@@ -284,6 +356,73 @@
         <div style="display:flex; justify-content:flex-end; gap:8px;">
           <button type="button" onclick="closeSettleModal()" style="padding:8px 14px; border:none; border-radius:8px; background:#e5e7eb; font-weight:700; cursor:pointer;">रद्द करें</button>
           <button type="submit" style="padding:8px 16px; border:none; border-radius:8px; background:#16a34a; color:#fff; font-weight:700; cursor:pointer;">जमा सेव करें</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- नई उधारी जोड़ें मोडल -->
+  <div id="addCreditModal" class="modal-bg">
+    <div class="modal-card">
+      <div style="font-size:17px; font-weight:800; color:#b91c1c; margin-bottom:4px;">+ नई उधारी जोड़ें</div>
+      <div id="addCreditInfo" style="font-size:13px; color:#4b5563; margin-bottom:10px;"></div>
+
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_khata_credit">
+        <input type="hidden" name="account_id" id="addCreditAccountId">
+
+        <div style="margin-bottom:8px;">
+          <label style="font-size:12px; font-weight:800; color:#b91c1c; display:block; margin-bottom:4px;">उधारी राशि (₹)</label>
+          <input type="number" step="0.01" min="0.01" name="amount" id="addCreditAmount" class="input-sm" required>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">नोट (जैसे: राशन / पुराना हिसाब)</label>
+          <input type="text" name="note" id="addCreditNote" class="input-sm" placeholder="जैसे: राशन / पुराना हिसाब">
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" onclick="closeAddCreditModal()" style="padding:8px 14px; border:none; border-radius:8px; background:#e5e7eb; font-weight:700; cursor:pointer;">रद्द करें</button>
+          <button type="submit" style="padding:8px 16px; border:none; border-radius:8px; background:#dc2626; color:#fff; font-weight:700; cursor:pointer;">उधारी सेव करें</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- खाता एडिट मोडल -->
+  <div id="editKhataModal" class="modal-bg">
+    <div class="modal-card">
+      <div style="font-size:17px; font-weight:800; color:#1e3a8a; margin-bottom:10px;">खाता बदलें</div>
+
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit_khata_account">
+        <input type="hidden" name="account_id" id="editKhataAccountId">
+
+        <div style="margin-bottom:8px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">नाम</label>
+          <input type="text" name="name" id="editKhataName" class="input-sm" required>
+        </div>
+
+        <div style="margin-bottom:8px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">मोबाइल नंबर</label>
+          <input type="tel" name="phone" id="editKhataPhone" class="input-sm" required>
+        </div>
+
+        <div style="margin-bottom:8px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">बकाया राशि (₹)</label>
+          <input type="number" step="0.01" min="0" name="balance" id="editKhataBalance" class="input-sm" required>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">नोट (वैकल्पिक)</label>
+          <input type="text" name="note" id="editKhataNote" class="input-sm" placeholder="जैसे: हिसाब मिलान">
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" onclick="closeEditKhataModal()" style="padding:8px 14px; border:none; border-radius:8px; background:#e5e7eb; font-weight:700; cursor:pointer;">रद्द करें</button>
+          <button type="submit" style="padding:8px 16px; border:none; border-radius:8px; background:#2c3e9e; color:#fff; font-weight:700; cursor:pointer;">सेव करें</button>
         </div>
       </form>
     </div>
@@ -374,6 +513,42 @@
     function closeSettleModal() {
       document.getElementById('settleModal').style.display = 'none';
     }
+
+    function openAddCreditModal(btn) {
+      document.getElementById('addCreditAccountId').value = btn.getAttribute('data-id');
+      document.getElementById('addCreditInfo').innerText =
+        `${btn.getAttribute('data-name')} (${btn.getAttribute('data-phone')}) — वर्तमान बकाया: ₹${Number(btn.getAttribute('data-balance') || 0).toFixed(2)}`;
+      document.getElementById('addCreditAmount').value = '';
+      document.getElementById('addCreditNote').value = '';
+      document.getElementById('addCreditModal').style.display = 'flex';
+      document.getElementById('addCreditAmount').focus();
+    }
+
+    function closeAddCreditModal() {
+      document.getElementById('addCreditModal').style.display = 'none';
+    }
+
+    function openEditKhataModal(btn) {
+      document.getElementById('editKhataAccountId').value = btn.getAttribute('data-id');
+      document.getElementById('editKhataName').value = btn.getAttribute('data-name') || '';
+      document.getElementById('editKhataPhone').value = btn.getAttribute('data-phone') || '';
+      document.getElementById('editKhataBalance').value = Number(btn.getAttribute('data-balance') || 0).toFixed(2);
+      document.getElementById('editKhataNote').value = '';
+      document.getElementById('editKhataModal').style.display = 'flex';
+    }
+
+    function closeEditKhataModal() {
+      document.getElementById('editKhataModal').style.display = 'none';
+    }
+
+    ['settleModal', 'addCreditModal', 'editKhataModal'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('click', function(event) {
+          if (event.target === this) this.style.display = 'none';
+        });
+      }
+    });
   </script>
 </body>
 </html>

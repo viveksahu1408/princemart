@@ -182,7 +182,9 @@
       <div id="stockListBox">
         {% for v in variants %}
           <div class="item-row stock-entry"
-               data-search="{{ v.product.name|lower }} {{ v.weight_or_size|default:''|lower }} {{ v.color|default:''|lower }} {{ v.barcode|default:''|lower }} {{ v.quick_code|default:''|lower }}">
+            data-code="{{ v.quick_code|default:''|lower }}"
+           data-barcode="{{ v.barcode|default:''|lower }}"
+           data-search="{{ v.product.name|lower }} {{ v.weight_or_size|default:''|lower }} {{ v.color|default:''|lower }} {{ v.barcode|default:''|lower }} {{ v.quick_code|default:''|lower }}">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
               <div style="min-width:0; flex:1;">
                 <div style="font-weight:700; font-size:15px;">
@@ -356,32 +358,43 @@
     function closeQuickSheet() { document.getElementById('quickSheetModal').style.display = 'none'; }
 
     function filterLocalStock() {
-      const inputEl = document.getElementById('searchStockInput');
-      const rawQ = (inputEl ? inputEl.value : '').trim().toLowerCase();
-      let visibleCount = 0;
+  const inputEl = document.getElementById('searchStockInput');
+  const rawQ = (inputEl ? inputEl.value : '').trim().toLowerCase();
+  const normalizedCodeQ = rawQ.replace(/^(कोड|code)\s*/i, '').trim();
+  let visibleCount = 0;
 
-      document.querySelectorAll('.stock-entry').forEach(row => {
-        const hay = (row.getAttribute('data-search') || '').toLowerCase();
-        const isMatch = !rawQ || hay.includes(rawQ);
-        row.style.display = isMatch ? 'block' : 'none';
-        if (isMatch) visibleCount++;
-      });
+  document.querySelectorAll('.stock-entry').forEach(row => {
+    const hay = (row.getAttribute('data-search') || '').toLowerCase();
+    const code = (row.getAttribute('data-code') || '').trim().toLowerCase();
+    const barcode = (row.getAttribute('data-barcode') || '').trim().toLowerCase();
 
-      let emptyMsg = document.getElementById('noSearchMatchMsg');
-      if (!emptyMsg) {
-        emptyMsg = document.createElement('div');
-        emptyMsg.id = 'noSearchMatchMsg';
-        emptyMsg.style.cssText = 'color:#dc2626; font-size:13px; font-weight:700; padding:8px 0; display:none;';
-        document.getElementById('stockListBox').appendChild(emptyMsg);
-      }
-
-      if (rawQ && visibleCount === 0) {
-        emptyMsg.innerText = `"${rawQ}" के लिए कोई स्टॉक आइटम नहीं मिला।`;
-        emptyMsg.style.display = 'block';
-      } else {
-        emptyMsg.style.display = 'none';
-      }
+    let isMatch = !rawQ;
+    if (rawQ) {
+      const codeMatch =
+        (normalizedCodeQ && (code === normalizedCodeQ || code.includes(normalizedCodeQ))) ||
+        (barcode && barcode.includes(rawQ));
+      isMatch = codeMatch || hay.includes(rawQ);
     }
+
+    row.style.display = isMatch ? 'block' : 'none';
+    if (isMatch) visibleCount++;
+  });
+
+  let emptyMsg = document.getElementById('noSearchMatchMsg');
+  if (!emptyMsg) {
+    emptyMsg = document.createElement('div');
+    emptyMsg.id = 'noSearchMatchMsg';
+    emptyMsg.style.cssText = 'color:#dc2626; font-size:13px; font-weight:700; padding:8px 0; display:none;';
+    document.getElementById('stockListBox').appendChild(emptyMsg);
+  }
+
+  if (rawQ && visibleCount === 0) {
+    emptyMsg.innerText = `"${rawQ}" के लिए कोई स्टॉक आइटम नहीं मिला।`;
+    emptyMsg.style.display = 'block';
+  } else {
+    emptyMsg.style.display = 'none';
+  }
+}
 
     function clearStockSearch() {
       const inputEl = document.getElementById('searchStockInput');
