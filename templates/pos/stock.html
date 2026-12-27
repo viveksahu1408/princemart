@@ -201,6 +201,7 @@
                 <span class="badge {% if v.stock_quantity <= v.low_stock_alert %}low{% endif %}">बचा: {{ v.stock_quantity }}</span>
                 <button type="button" class="btn-sm" style="background:#2c3e9e; padding:6px 11px; font-size:12px;"
                         data-id="{{ v.id }}"
+                        data-name="{{ v.product.name }}"
                         data-title="{{ v.product.name }} — {{ v.weight_or_size|default:v.color|default:'Standard' }}"
                         data-stock="{{ v.stock_quantity }}"
                         data-cost="{{ v.cost_price }}"
@@ -291,7 +292,7 @@
     </div>
   </div>
 
-  <!-- प्रोडक्ट एडिट / स्टॉक जोड़ें / डिलीट डायलॉग -->
+ <!-- प्रोडक्ट एडिट / स्टॉक जोड़ें / डिलीट डायलॉग -->
   <div id="editVariantModal" class="modal-bg">
     <div class="modal-box">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
@@ -304,20 +305,39 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="update_variant">
         <input type="hidden" name="variant_id" id="editVariantId">
+
+        <div class="field">
+          <label>प्रोडक्ट का नाम (हिंदी में बदलें)</label>
+          <input type="text" name="product_name" id="editProductName" placeholder="जैसे: शक्कर, इमली" required>
+        </div>
+
         <div class="grid-2">
           <div class="field"><label>+ / - स्टॉक जोड़ें या घटाएं</label><input type="number" name="add_qty" id="editAddQty" placeholder="जैसे: 10 या -5"></div>
           <div class="field"><label>अलर्ट सीमा</label><input type="number" name="low_stock_alert" id="editLowAlert" min="0" required></div>
         </div>
+
         <div class="grid-3">
           <div class="field"><label>खरीद रेट (₹)</label><input type="number" step="0.01" min="0" name="cost_price" id="editCostPrice" required></div>
           <div class="field"><label>सामान्य रेट (₹)</label><input type="number" step="0.01" min="0" name="selling_price" id="editSellingPrice" required></div>
           <div class="field"><label>A-Level रेट (₹)</label><input type="number" step="0.01" min="0" name="a_level_price" id="editALevelPrice"></div>
         </div>
+
         <div class="grid-2">
-          <div class="field"><label>शॉर्टकट कोड</label><input type="text" name="quick_code" id="editQuickCode" placeholder="जैसे: 1, 2"></div>
-          <div class="field"><label>बारकोड</label><input type="text" name="barcode" id="editBarcode" placeholder="बारकोड नंबर"></div>
+          <div class="field">
+            <label>शॉर्टकट कोड</label>
+            <input type="text" name="quick_code" id="editQuickCode" placeholder="जैसे: 1, 2">
+          </div>
+          <div class="field">
+            <label>बारकोड (कैमरा या गन से)</label>
+            <div class="barcode-wrap">
+              <input type="text" name="barcode" id="editBarcode" placeholder="स्कैन करें या नंबर लिखें">
+              <button type="button" class="btn-cam" onclick="openStockCam('editBarcode')">📷</button>
+            </div>
+          </div>
         </div>
+
         <label class="check-inline"><input type="checkbox" name="show_on_online" id="editShowOnline"><span>YP-Mart ऑनलाइन वेबसाइट/ऐप पर दिखाएं</span></label>
+
         <div style="display:flex; gap:8px; justify-content:space-between; align-items:center; margin-top:12px; flex-wrap:wrap;">
           <button type="button" onclick="confirmDeleteVariant()" style="padding:9px 12px; border:none; border-radius:9px; background:#dc2626; color:#fff; font-weight:700; font-size:13px; cursor:pointer;">🗑️ डिलीट करें</button>
           <div style="display:flex; gap:8px;">
@@ -326,6 +346,7 @@
           </div>
         </div>
       </form>
+
       <form method="post" id="deleteVariantForm" style="display:none;">
         {% csrf_token %}
         <input type="hidden" name="action" value="delete_variant">
@@ -507,6 +528,7 @@
       const stock = btn.getAttribute('data-stock') || '0';
       document.getElementById('editVariantId').value = id;
       document.getElementById('deleteVariantId').value = id;
+      document.getElementById('editProductName').value = btn.getAttribute('data-name') || '';
       document.getElementById('editModalTitle').innerText = title;
       document.getElementById('editModalCurrentStock').innerText = `बचा: ${stock}`;
       document.getElementById('editAddQty').value = '';

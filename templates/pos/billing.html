@@ -451,13 +451,15 @@
       clearTimeout(scanTimer);
       scanTimer = setTimeout(() => {
         if (!q) return;
-        const exact = findExactMatch(q);
-        if (exact) {
-          addCatalogItem(exact);
-          scanInput.value = '';
-          resultsDiv.style.display = 'none';
+        if (/^\d{6,}$/.test(q)) {
+          const exactBarcode = catalog.find(i => (i.barcode || '').toLowerCase() === q);
+          if (exactBarcode) {
+            addCatalogItem(exactBarcode);
+            scanInput.value = '';
+            resultsDiv.style.display = 'none';
+          }
         }
-      }, 150);
+      }, 350);
     });
 
     scanInput.addEventListener('keydown', (e) => {

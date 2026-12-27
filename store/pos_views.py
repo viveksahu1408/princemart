@@ -484,6 +484,7 @@ def pos_stock_view(request):
         # ==========================================
         elif action == 'update_variant':
             variant_id = request.POST.get('variant_id')
+            new_name = (request.POST.get('product_name') or '').strip()
 
             variant = get_object_or_404(
                 ProductVariant,
@@ -544,21 +545,26 @@ def pos_stock_view(request):
 
                     variant.save()
 
-                    product = variant.product
-                    product.stock_quantity = updated_stock
-                    product.cost_price = new_cost
-                    product.selling_price = new_sell
-                    product.show_on_online = online_flag
-                    product.is_active = True
+                product = variant.product
+                product.stock_quantity = updated_stock
+                product.cost_price = new_cost
+                product.selling_price = new_sell
+                product.show_on_online = online_flag
+                product.is_active = True
+                
+                product_update_fields = [
+                    'stock_quantity',
+                    'cost_price',
+                    'selling_price',
+                    'show_on_online',
+                    'is_active',
+                ]
+                if new_name:
+                    product.name = new_name
+                    product_update_fields.append('name')
 
-                    product.save(update_fields=[
-                        'stock_quantity',
-                        'cost_price',
-                        'selling_price',
-                        'show_on_online',
-                        'is_active',
-                    ])
-
+                product.save(update_fields=product_update_fields)
+                
                 messages.success(
                     request,
                     f'"{_get_variant_label(variant, variant.product)}" अपडेट हो गया!'
