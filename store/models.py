@@ -333,6 +333,8 @@ class CustomerAccount(models.Model):
     name = models.CharField(max_length=150)
     phone = models.CharField(max_length=20, unique=True, db_index=True)
     total_credit_balance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    next_reminder_date = models.DateField(null=True, blank=True, db_index=True)
+    reminder_note = models.CharField(max_length=255, blank=True, default='')
     updated_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -354,6 +356,7 @@ class CreditLedger(models.Model):
     entry_type = models.CharField(max_length=16, choices=ENTRY_CHOICES)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     balance_after = models.DecimalField(max_digits=12, decimal_places=2)
+    due_date = models.DateField(null=True, blank=True)
     note = models.CharField(max_length=255, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -362,4 +365,3 @@ class CreditLedger(models.Model):
 
     def __str__(self):
         return f"{self.customer.phone} | {self.entry_type} | ₹{self.amount}"
-    

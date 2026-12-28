@@ -1,7 +1,7 @@
 import json
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
-
+from datetime import date, datetime
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -732,6 +732,21 @@ def pos_stock_view(request):
     )
 
 
+from datetime import datetime
+
+
+from datetime import datetime
+from django.db.models import F
+
+
+def _parse_optional_date(raw_val):
+    raw_val = (raw_val or '').strip()
+    if not raw_val:
+        return None
+    try:
+        return datetime.strptime(raw_val, '%Y-%m-%d').date()
+    except ValueError:
+        return None
 
 
 @login_required(login_url='pos_login_view')
@@ -750,6 +765,9 @@ def pos_reports_view(request):
         if action == 'settle_credit':
             account_id = request.POST.get('account_id')
             note = (request.POST.get('note') or '').strip() or 'नकद/UPI जमा'
+            next_reminder_date = _parse_optional_date(request.POST.get('next_reminder_date'))
+            next_reminder_note = (request.POST.get('reminder_note') or '').strip()[:255]
+            reprompt_id = None
             try:
                 pay_amount = Decimal(str(request.POST.get('amount') or '0')).quantize(Decimal('0.01'))
                 if pay_amount <= Decimal('0.00'):
@@ -763,7 +781,21 @@ def pos_reports_view(request):
                         )
 
                     account.total_credit_balance = (account.total_credit_balance - pay_amount).quantize(Decimal('0.01'))
-                    account.save(update_fields=['total_credit_balance', 'updated_at'])
+                    update_fields = ['total_credit_balance', 'updated_at']
+
+                    if account.total_credit_balance == Decimal('0.00'):
+                        account.next_reminder_date = None
+                        account.reminder_note = ''
+                        update_fields.extend(['next_reminder_date', 'reminder_note'])
+                    elif next_reminder_date is not None:
+                        account.next_reminder_date = next_reminder_date
+                        if next_reminder_note:
+                            account.reminder_note = next_reminder_note
+                        update_fields.extend(['next_reminder_date', 'reminder_note'])
+                    else:
+                        reprompt_id = account.id
+
+                    account.save(update_fields=update_fields)
 
                     CreditLedger.objects.create(
                         customer=account,
@@ -781,6 +813,23 @@ def pos_reports_view(request):
             except (InvalidOperation, ValueError) as exc:
                 messages.error(request, str(exc))
 
+            if reprompt_id:
+                return redirect(f'/pos/reports/?section=khata&reprompt_account={reprompt_id}')
+            return redirect('/pos/reports/?section=khata')
+
+        if action == 'set_khata_reminder':
+            account_id = request.POST.get('account_id')
+            reminder_date = _parse_optional_date(request.POST.get('next_reminder_date'))
+            reminder_note = (request.POST.get('reminder_note') or '').strip()[:255]
+            with transaction.atomic():
+                account = get_object_or_404(CustomerAccount.objects.select_for_update(), id=account_id)
+                account.next_reminder_date = reminder_date
+                account.reminder_note = reminder_note
+                account.save(update_fields=['next_reminder_date', 'reminder_note', 'updated_at'])
+            messages.success(
+                request,
+                f'{account.name} की रिमाइंडर तारीख अपडेट हो गई!' if reminder_date else f'{account.name} का रिमाइंडर हटा दिया गया।'
+            )
             return redirect('/pos/reports/?section=khata')
 
         if action == 'add_khata_account':
@@ -788,6 +837,7 @@ def pos_reports_view(request):
             phone = _normalize_phone(request.POST.get('phone'))
             opening_raw = (request.POST.get('opening_balance') or '0').strip()
             note = (request.POST.get('note') or '').strip() or 'शुरुआती उधारी खाता'
+            promise_date = _parse_optional_date(request.POST.get('promise_date'))
             try:
                 if not name:
                     raise ValueError('ग्राहक का नाम ज़रूरी है!')
@@ -800,23 +850,33 @@ def pos_reports_view(request):
                 with transaction.atomic():
                     account, created = CustomerAccount.objects.select_for_update().get_or_create(
                         phone=phone,
-                        defaults={'name': name, 'total_credit_balance': opening},
+                        defaults={
+                            'name': name,
+                            'total_credit_balance': opening,
+                            'next_reminder_date': promise_date if opening > Decimal('0.00') else None,
+                        },
                     )
                     if not created:
                         account.name = name
+                        update_fields = ['name', 'updated_at']
                         if opening > Decimal('0.00'):
                             account.total_credit_balance = (account.total_credit_balance + opening).quantize(Decimal('0.01'))
-                            account.save(update_fields=['name', 'total_credit_balance', 'updated_at'])
+                            update_fields.append('total_credit_balance')
+                            if promise_date is not None:
+                                account.next_reminder_date = promise_date
+                                update_fields.append('next_reminder_date')
+                            account.save(update_fields=update_fields)
                             CreditLedger.objects.create(
                                 customer=account,
                                 bill=None,
                                 entry_type='credit',
                                 amount=opening,
                                 balance_after=account.total_credit_balance,
+                                due_date=promise_date,
                                 note=note,
                             )
                         else:
-                            account.save(update_fields=['name', 'updated_at'])
+                            account.save(update_fields=update_fields)
                     elif opening > Decimal('0.00'):
                         CreditLedger.objects.create(
                             customer=account,
@@ -824,6 +884,7 @@ def pos_reports_view(request):
                             entry_type='credit',
                             amount=opening,
                             balance_after=account.total_credit_balance,
+                            due_date=promise_date,
                             note=note,
                         )
 
@@ -836,6 +897,7 @@ def pos_reports_view(request):
         if action == 'add_khata_credit':
             account_id = request.POST.get('account_id')
             note = (request.POST.get('note') or '').strip() or 'मैन्युअल उधारी जोड़ी गई'
+            promise_date = _parse_optional_date(request.POST.get('promise_date'))
             try:
                 add_amount = Decimal(str(request.POST.get('amount') or '0')).quantize(Decimal('0.01'))
                 if add_amount <= Decimal('0.00'):
@@ -844,7 +906,11 @@ def pos_reports_view(request):
                 with transaction.atomic():
                     account = get_object_or_404(CustomerAccount.objects.select_for_update(), id=account_id)
                     account.total_credit_balance = (account.total_credit_balance + add_amount).quantize(Decimal('0.01'))
-                    account.save(update_fields=['total_credit_balance', 'updated_at'])
+                    update_fields = ['total_credit_balance', 'updated_at']
+                    if promise_date is not None:
+                        account.next_reminder_date = promise_date
+                        update_fields.append('next_reminder_date')
+                    account.save(update_fields=update_fields)
 
                     CreditLedger.objects.create(
                         customer=account,
@@ -852,6 +918,7 @@ def pos_reports_view(request):
                         entry_type='credit',
                         amount=add_amount,
                         balance_after=account.total_credit_balance,
+                        due_date=promise_date,
                         note=note,
                     )
 
@@ -888,7 +955,12 @@ def pos_reports_view(request):
                     account.name = name
                     account.phone = phone
                     account.total_credit_balance = new_balance
-                    account.save(update_fields=['name', 'phone', 'total_credit_balance', 'updated_at'])
+                    update_fields = ['name', 'phone', 'total_credit_balance', 'updated_at']
+                    if new_balance == Decimal('0.00'):
+                        account.next_reminder_date = None
+                        account.reminder_note = ''
+                        update_fields.extend(['next_reminder_date', 'reminder_note'])
+                    account.save(update_fields=update_fields)
 
                     diff = (new_balance - old_balance).quantize(Decimal('0.01'))
                     if diff != Decimal('0.00'):
@@ -1003,6 +1075,7 @@ def pos_reports_view(request):
     min_stock_raw = request.GET.get('min_stock', '').strip()
     max_stock_raw = request.GET.get('max_stock', '').strip()
     khata_query = (request.GET.get('khata_q') or '').strip()
+    reprompt_account_raw = (request.GET.get('reprompt_account') or '').strip()
 
     bills, period, from_date_raw, to_date_raw, bill_q = _get_filtered_bills(request)
 
@@ -1013,10 +1086,13 @@ def pos_reports_view(request):
     total_sale = agg['total_sale'] or Decimal('0.00')
     total_profit = agg['total_profit'] or Decimal('0.00')
 
-    stock_variants = ProductVariant.objects.select_related('product').filter(
+    base_variants = ProductVariant.objects.select_related('product').filter(
         is_active=True,
         product__is_active=True
     ).order_by('stock_quantity', 'product__name')
+
+    # Alert list: sirf woh items jo apni alert सीमा (low_stock_alert) par ya usse kam hain
+    stock_variants = base_variants.filter(stock_quantity__lte=F('low_stock_alert'))
 
     try:
         if min_stock_raw != '':
@@ -1031,9 +1107,10 @@ def pos_reports_view(request):
     except ValueError:
         messages.error(request, 'स्टॉक संख्या में सही अंक डालें!')
 
+    # Stock valuation: poore active stock ki cost value
     stock_valuation_items = []
     total_stock_cost_value = Decimal('0.00')
-    for sv in stock_variants:
+    for sv in base_variants:
         unit_cost = Decimal(str(sv.cost_price or sv.product.cost_price or 0)).quantize(Decimal('0.01'))
         stock_qty = int(sv.stock_quantity or 0)
         line_cost_value = (Decimal(str(stock_qty)) * unit_cost).quantize(Decimal('0.01'))
@@ -1083,10 +1160,21 @@ def pos_reports_view(request):
         acc.total_credit_given = credit_total
         acc.total_payment_received = paid_total
 
+    today = timezone.localdate()
+    due_today_accounts = list(
+        CustomerAccount.objects.filter(
+            total_credit_balance__gt=Decimal('0.00'),
+            next_reminder_date__isnull=False,
+            next_reminder_date__lte=today,
+        ).order_by('next_reminder_date', '-total_credit_balance')
+    )
+
     total_khata_due = sum(
         (Decimal(str(a.total_credit_balance or 0)) for a in CustomerAccount.objects.all()),
         Decimal('0.00')
     ).quantize(Decimal('0.01'))
+
+    reprompt_account_id = int(reprompt_account_raw) if reprompt_account_raw.isdigit() else None
 
     context = {
         'is_owner': True,
@@ -1107,11 +1195,11 @@ def pos_reports_view(request):
         'khata_accounts': khata_accounts,
         'khata_query': khata_query,
         'total_khata_due': total_khata_due,
+        'due_today_accounts': due_today_accounts,
+        'reprompt_account_id': reprompt_account_id,
+        'today_date': today,
     }
     return render(request, 'pos/reports.html', context)
-
-
-
 
 
 
